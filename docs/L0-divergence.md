@@ -82,7 +82,7 @@ Reviewing a flagged register means checking each deviation against the changed s
 - If the spec changed such that the divergence no longer exists, set the row's `Disposition` to `reconciled-into-spec` (and, ideally, remove the row once reconciled).
 - If the divergence still holds, update the entry's `seen` to the spec's current hash.
 
-A change to code that makes a recorded divergence inaccurate (e.g., the implementation catches up to the spec) is **not** automatically detected — code is not part of the staleness graph, the same limitation that applies to [realization](files/L1-files-assertions.md#realization). Reconciliation there is manual, recorded via the `Disposition` column.
+A change to code that makes a recorded divergence inaccurate (e.g., the implementation catches up to the spec) is **not** automatically detected — code is not part of the staleness graph, the same limitation that applies to [realization](files/L1-files-assertions.md#realization). Reconciliation there is manual, recorded via the `Disposition` column. A referenced spec's [`code`](files/L1-files.md#code) globs give tooling a hint: code that changed after the register did is worth checking against its rows.
 
 ## 5. Organization {#organization}
 

@@ -50,6 +50,7 @@ dependents:
 | `depends`    | `object[]` | no       | This file can become stale after changes to these files.               |
 | `dependents` | `object[]` | no       | These files can become stale after changes to this file.               |
 | `context`    | `string[]` | no       | Reading list: files or sections to load before working on this file. No staleness weight. |
+| `code`       | `string[]` | no       | Globs of the implementation this file governs. Navigation only. See [Code](#code).        |
 
 A file's domain is derived from its path, not a frontmatter field. See [Domain and subdomain](L2-files.md#domain-and-subdomain).
 
@@ -126,7 +127,22 @@ context:
 
 Entries are `path` or `path#id` strings. Like `dependents`, `context` carries **no semantic weight**: changes to a context target never make this file stale, and context edges need no inverse. Tooling can combine `depends` and `context` to give an agent the minimal reading set for a task.
 
-#### 1.1.5. Staleness {#staleness}
+#### 1.1.5. Code {#code}
+
+`code` lists the implementation a spec governs, as globs relative to the project root:
+
+```yaml
+# docs/auth/L1-auth.md
+code:
+  - src/auth/**
+  - cmd/login/main.go
+```
+
+It lets an agent go from a spec straight to the files that implement it, without grepping for [`spec:` comments](L2-files-assertions.md#code-linking), which link the other way. Like `context`, `code` carries **no semantic weight**: code stays outside the staleness graph, because hashing source trees would flag every refactor as a spec review.
+
+Tooling may still derive a soft signal from version control: files matching `code` that changed in commits after the spec file itself last changed are reported as "code changed since the spec was last touched". The signal is advisory. It never makes a file stale, but it is the closest SPECial gets to noticing that an implementation has drifted from, or caught up with, its spec.
+
+#### 1.1.6. Staleness {#staleness}
 
 Each `depends` entry records what this file was last verified against: `seen` holds the [content hash](L2-files.md#content-hashes) of the target — the whole dependency file, or only its `section` — at the time of that verification.
 
@@ -153,3 +169,5 @@ Computing a hash takes tooling: the SPECial CLI reports stale entries and update
 | dangling-ref                | MUST   | A reference to a missing file, anchor, or assertion ID is reported as dangling.              |
 | narrow-depends              | SHOULD | `depends` names the narrowest target that can invalidate the file; the root index is not a dependency target. |
 | context-weightless          | MUST   | `context` entries never make a file stale and need no inverse edge.                          |
+| code-weightless             | MUST   | `code` globs never make a file stale.                                                        |
+| code-globs-relative         | MUST   | `code` globs resolve relative to the project root.                                           |
