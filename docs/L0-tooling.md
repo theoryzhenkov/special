@@ -3,8 +3,8 @@ scope: L0
 summary: "SPECial CLI overview"
 depends:
   - docs/files/L0-files@a5c64520db85
-  - docs/files/L1-files@dc998f8249f6
-  - docs/files/L1-files-typed@78a6e19ac704
+  - docs/files/L1-files@931afda30d69
+  - docs/files/L1-files-typed@bcb9a4381468
   - docs/files/L2-files@9ee13cd291ab
   - docs/files/L1-files-assertions@0ec50e05218b
   - docs/files/L2-files-assertions@d6ef6eb2c395

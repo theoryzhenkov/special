@@ -47,6 +47,7 @@ dependents:
 | `lifecycle`  | `enum`     | no       | `permanent` (default) or `ephemeral`. See [Lifecycle](L1-files-typed.md#lifecycle). |
 | `type`       | `string`   | no       | Document type. Also expressed in file name. See [Type](L1-files-typed.md#type).     |
 | `status`     | `string`   | no       | Lifecycle status of a typed doc. See [Status](L1-files-typed.md#status).           |
+| `satisfies`  | `string[]` | no       | Assertions a typed doc will make true, as `path#id`. See [Satisfies](L1-files-typed.md#satisfies). |
 | `depends`    | `object[]` | no       | This file can become stale after changes to these files.               |
 | `dependents` | `object[]` | no       | These files can become stale after changes to this file.               |
 | `context`    | `string[]` | no       | Reading list: files or sections to load before working on this file. No staleness weight. |

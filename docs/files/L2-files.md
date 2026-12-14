@@ -3,8 +3,8 @@ scope: L2
 summary: "File naming, domain structure, navigation, configuration, path resolution"
 depends:
   - docs/files/L0-files@a5c64520db85
-  - docs/files/L1-files@dc998f8249f6
-  - docs/files/L1-files-typed@78a6e19ac704
+  - docs/files/L1-files@931afda30d69
+  - docs/files/L1-files-typed@bcb9a4381468
 dependents:
   - docs/files/L3-files-hashing
   - docs/L0-tooling
