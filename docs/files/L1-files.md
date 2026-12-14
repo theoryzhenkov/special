@@ -1,10 +1,8 @@
 ---
 scope: L1
-summary: "Frontmatter schema and staleness contracts"
-modified: 2026-12-14
-reviewed: 2026-12-14
+summary: "Frontmatter schema, dependency edges, and hash-based staleness contracts"
 depends:
-  - path: docs/files/L0-files
+  - docs/files/L0-files@a5c64520db85
 context:
   - docs/files/L2-files#path-resolution
 dependents:
@@ -28,12 +26,11 @@ Frontmatter is a YAML, TOML or JSON block at the beginning of the `.md` file. Fr
 ---
 scope: L1
 summary: "OAuth2/OIDC flows, token lifecycle, session management"
-modified: 2026-12-14
-reviewed: 2026-12-14
 depends:
   - path: auth/L2-user-model
     section: token-schema
     local: validation-rules
+    seen: 91c0e5f3a2b8
 context:
   - auth/L1-session#token-refresh
 dependents:
@@ -47,8 +44,6 @@ dependents:
 | ------------ | ---------- | -------- | ---------------------------------------------------------------------- |
 | `scope`      | `enum`     | yes      | Depth of detail: `root`, L0–L3. Also expressed in file name.           |
 | `summary`    | `string`   | yes      | One-line description, used for [navigation](L2-files.md#navigation).  |
-| `modified`   | `date`     | yes      | Last content change, ISO 8601.                                         |
-| `reviewed`   | `date`     | yes      | Last verified consistency timestamp, ISO 8601.                         |
 | `lifecycle`  | `enum`     | no       | `permanent` (default) or `ephemeral`. See [Lifecycle](L1-files-typed.md#lifecycle). |
 | `type`       | `string`   | no       | Document type. Also expressed in file name. See [Type](L1-files-typed.md#type).     |
 | `status`     | `string`   | no       | Lifecycle status of a typed doc. See [Status](L1-files-typed.md#status).           |
@@ -81,6 +76,7 @@ Depend on the narrowest target that can actually invalidate this file — a sect
 | `path`    | `string` | yes      | Path to the dependency file.                                                                                 |
 | `section` | `string` | no       | Anchor ID of the section (or assertion) in the dependency file that this file depends on. If omitted, the dependency is file-level. |
 | `local`   | `string` | no       | Anchor ID of the section in this file that depends on `section`. If omitted, the whole file is considered dependent. |
+| `seen`    | `string` | no       | [Content hash](L2-files.md#content-hashes) of the target when this file was last verified against it. Absent means never verified. See [Staleness](#staleness). |
 
 When `section` and `local` are specified, staleness is scoped: only changes under that heading in the dependency are relevant, and only the local heading needs review.
 
@@ -97,14 +93,17 @@ Section anchors and [assertion IDs](L2-files-assertions.md#assertion-ids) share 
 !!! note
     Attribute-list anchors render on MkDocs (with the `attr_list` extension), Pandoc, and most static site generators. GitHub's Markdown view shows them as literal text.
 
-Entries can use a shorthand when only `path` is needed:
+Entries can use the one-line shorthand `path[#section][@seen]` whenever `local` is not needed:
 
 ```yaml
 depends:
-  - L0-accessibility # shorthand, equivalent to { path: L0-accessibility }
-  - path: auth/L2-user-model # full form, needed when section/local are specified
+  - docs/L0-accessibility@4be1c09a77d2                 # file-level, verified
+  - docs/auth/L2-user-model#token-schema@91c0e5f3a2b8  # section-level, verified
+  - docs/auth/L0-auth                                  # never verified: always stale
+  - path: docs/auth/L2-user-model                      # full form, needed for local
     section: token-schema
     local: validation-rules
+    seen: 91c0e5f3a2b8
 ```
 
 #### 1.1.3. Dependents {#dependents}
@@ -127,22 +126,26 @@ context:
 
 Entries are `path` or `path#id` strings. Like `dependents`, `context` carries **no semantic weight**: changes to a context target never make this file stale, and context edges need no inverse. Tooling can combine `depends` and `context` to give an agent the minimal reading set for a task.
 
-#### 1.1.5. Modified & Reviewed {#modified-reviewed}
+#### 1.1.5. Staleness {#staleness}
 
-These two fields track documentation staleness and drift.
+Each `depends` entry records what this file was last verified against: `seen` holds the [content hash](L2-files.md#content-hashes) of the target — the whole dependency file, or only its `section` — at the time of that verification.
 
-**`modified`** is bumped when any content change is made to the document. Editing a file does _not_ automatically bump `reviewed` — a modification is not a consistency check.
+The staleness rule: a `depends` entry is **stale** when it has no `seen`, or when its `seen` differs from the target's current hash. A file with at least one stale entry is **potentially stale** and needs verification against the targets that changed.
 
-**`reviewed`** is bumped when you verify that the file is faithful to all files it depends on. Reviewing does _not_ bump `modified` unless the content also changes.
+Verifying resolves it. If the file is still consistent with the target, set the entry's `seen` to the target's current hash. If it is not, edit the file, then update `seen`. Frontmatter is never hashed, so updating `seen` cannot make any other file stale: a review does not cascade. An edit to the body changes this file's own hash, so every entry that points at it goes stale automatically, and the change propagates through the graph until each affected file has been verified. Nobody bumps anything by hand, and an edit cannot be forgotten.
 
-The staleness rule: if Y depends on X, and `Y.reviewed < X.modified`, then Y is **potentially stale**. This requires verification. If Y is still consistent, bump `Y.reviewed`. If edits are required, bump both `Y.modified` and `Y.reviewed` — the modified change then propagates outward through Y's own dependents, and the process repeats until the entire dependency graph is consistent.
+Hashes replace the `modified` and `reviewed` dates of SPECial 0.1. Dates could not order two edits made on the same day, depended on every editor remembering to bump them, and flagged a whitespace fix the same way as a changed invariant. A hash is derived from the content itself. Edit history, when you need it, comes from version control.
+
+Computing a hash takes tooling: the SPECial CLI reports stale entries and updates `seen` after a review. [L3-files-hashing](L3-files-hashing.md) has a reference implementation.
 
 ## 2. Assertions {#assertions}
 
 | ID                          | Sev.   | Assertion                                                                                    |
 | --------------------------- | ------ | -------------------------------------------------------------------------------------------- |
-| required-fields             | MUST   | Every SPECial file declares `scope`, `summary`, `modified`, and `reviewed`.                 |
-| staleness-rule              | MUST   | If Y depends on X and `Y.reviewed < X.modified`, Y is potentially stale.                     |
+| required-fields             | MUST   | Every SPECial file declares `scope` and `summary`.                                           |
+| staleness-rule              | MUST   | A `depends` entry is stale when its `seen` is absent or differs from the target's current content hash; a file with a stale entry is potentially stale. |
+| review-sets-seen            | MUST   | Verifying a file against a target sets that entry's `seen` to the target's current hash.     |
+| no-review-cascade           | MUST   | Updating `seen` never makes another file stale.                                              |
 | depends-source-of-truth     | MUST   | `depends` is the source of truth for staleness; `dependents` is a navigation aid only.      |
 | edge-symmetry               | SHOULD | Every `depends` edge has a matching `dependents` edge and vice versa.                       |
 | explicit-anchors            | MUST   | Every heading referenced by `section`, `local`, or `path#id` carries an explicit `{#id}` anchor. |

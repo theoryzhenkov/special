@@ -50,6 +50,7 @@ nav:
   - File Contracts: files/L1-files.md
   - Typed Documents: files/L1-files-typed.md
   - File Structure: files/L2-files.md
+  - Content Hashing: files/L3-files-hashing.md
   - Assertions: files/L1-files-assertions.md
   - Assertion Format: files/L2-files-assertions.md
   - Documentation Style: L0-documentation-style.md

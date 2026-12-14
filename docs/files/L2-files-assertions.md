@@ -1,14 +1,13 @@
 ---
 scope: L2
 summary: "Assertion table format, test and code linking, coverage, staleness integration"
-modified: 2026-12-14
-reviewed: 2026-12-14
 depends:
-  - path: docs/files/L0-files
-  - path: docs/files/L1-files-assertions
+  - docs/files/L0-files@a5c64520db85
+  - docs/files/L1-files-assertions@0ec50e05218b
   - path: docs/files/L1-files
     section: depends
     local: cross-spec-assertions
+    seen: 81bdda41d3c6
 dependents:
   - docs/L0-tooling
   - docs/L0-divergence
@@ -49,7 +48,7 @@ IDs are freeform strings, unique within the spec file they belong to. Use short,
 
 When referencing an assertion from outside its spec file, qualify it with the spec path: `docs/L1-auth#token-fields`. Within the same file, the bare ID suffices.
 
-Assertion IDs share a namespace with the file's [section anchors](L1-files.md#depends): `path#id` resolves to whichever one carries the ID, and the two must not collide. A heading that holds an assertion table and is referenced from elsewhere gets its own anchor, conventionally `{#assertions}`, or `{#<section>-assertions}` when a file has several.
+Assertion IDs share a namespace with the file's [section anchors](L1-files.md#depends): `path#id` resolves to whichever one carries the ID, and the two must not collide. A heading that holds an assertion table and is referenced from elsewhere gets its own anchor, conventionally `{#assertions}`, or `{#<section>-assertions}` when a file has several. Renderers do not create link targets for table rows, so a Markdown link to an assertion points at its table's section anchor; `path#assertion-id` is for SPECial references (`depends`, `spec:` comments, deviation `Ref`s).
 
 ### 1.3. Severity keywords {#severity-keywords}
 
@@ -174,35 +173,21 @@ This avoids duplication and ensures changes to the assertion propagate staleness
 
 ## 5. Staleness integration {#staleness-integration}
 
-Assertions extend SPECial's existing staleness mechanism rather than introducing a new one.
-
-When a spec file containing assertions is modified, its `modified` date bumps. Any files listed in its `dependents` — including test directories or test metadata files — are flagged stale if their `reviewed` date predates the spec's `modified` date.
-
-To make this work, test directories or sentinel files within them participate in the dependency graph. Projects using sentinel files must include the test directory in [`paths`](L2-files.md#configuration) in `special.conf.toml` so that SPECial tooling can discover them.
-
-```yaml
-# docs/L1-auth.md
----
-dependents:
-  - path: tests/spec/L1-auth
----
-```
+Assertions extend SPECial's existing staleness mechanism rather than introducing a new one. A test suite joins the dependency graph through a **sentinel file**: a SPECial file inside the test directory that depends on the spec's assertions.
 
 ```yaml
 # tests/spec/L1-auth/SPEC.md  (sentinel file)
 ---
 scope: L3
 summary: "Spec tests for L1-auth assertions"
-reviewed: 2026-12-14
 depends:
-  - path: docs/L1-auth
-    section: assertions
+  - docs/L1-auth#assertions@3c8e0b91d4f7
 ---
 ```
 
-When `docs/L1-auth.md` is modified, the sentinel file's `reviewed < modified` flags the test suite for review. After updating tests to match the changed assertions, bump the sentinel's `reviewed` date.
+When the assertion section of `docs/L1-auth.md` changes, its hash no longer matches the sentinel's `seen`, and the test suite is flagged for review. After updating the tests, update `seen`. A sentinel can also depend on individual assertions (`docs/L1-auth#token-fields@…`), so that only the tests for the assertion that changed are flagged. Projects using sentinels include the test directory in [`paths`](L2-files.md#configuration) so tooling discovers them, and the spec may list the sentinel among its `dependents`.
 
-Projects that don't want sentinel files can track staleness through the comment convention alone — tooling parses `spec:` comments and compares test file modification dates against spec modification dates. The sentinel approach is more explicit; the comment approach is lighter weight.
+Projects that don't want sentinel files can rely on the comment convention alone: tooling parses `spec:` comments and uses version control history to flag tests whose linked assertion changed in a later commit than the test itself. The sentinel approach is exact; the comment approach is lighter weight.
 
 ## 6. Assertions {#assertions}
 

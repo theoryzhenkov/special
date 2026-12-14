@@ -1,13 +1,12 @@
 ---
 scope: L2
 summary: "File naming, domain structure, navigation, configuration, path resolution"
-modified: 2026-12-14
-reviewed: 2026-12-14
 depends:
-  - path: docs/files/L0-files
-  - path: docs/files/L1-files
-  - path: docs/files/L1-files-typed
+  - docs/files/L0-files@a5c64520db85
+  - docs/files/L1-files@b2461cb4ffaf
+  - docs/files/L1-files-typed@78a6e19ac704
 dependents:
+  - docs/files/L3-files-hashing
   - docs/L0-tooling
   - docs/L3-agent-reference
 ---
@@ -140,7 +139,7 @@ SPECial uses `summary` and the dependency graph for incremental navigation — b
 
 Each file's `summary` is the authoritative one-line description of its contents. An agent encountering a file path in a `dependents` list can read just the frontmatter of the referenced file to get its summary and scope, then decide whether to load the full body.
 
-By convention, SPECial files may list their dependents' summaries in the file body. This avoids fetching all dependents' frontmatter to learn their approximate contents. As with other content, if a dependent's summary is updated, `modified` is bumped, and changes propagate via the [staleness mechanism](L1-files.md#modified-reviewed).
+By convention, SPECial files may list their dependents' summaries in the file body. This avoids fetching all dependents' frontmatter to learn their approximate contents.
 
 ### 2.2. Root index file {#root-index-file}
 
@@ -151,8 +150,6 @@ A **root index file** (configured as `root` in `special.conf.toml`, default: `RE
 ---
 scope: root
 summary: "Project documentation index"
-modified: 2026-12-14
-reviewed: 2026-12-14
 ---
 # My Project
 ```
@@ -203,7 +200,19 @@ project/
 
     SPECial is fully compatible with `mkdocs` (and possibly other markdown static site builders). You can add your mkdocs `docs_dir` to `paths`, and serve SPECial files as public documentation, utilising all of SPECial features for maintaining documentation and synchronising it with live code and specification.
 
-## 5. Assertions {#assertions}
+## 5. Content hashes {#content-hashes}
+
+`seen` values in `depends` are content hashes. Every implementation must compute the same hash for the same content, so the procedure is fixed:
+
+1. **Select the target text.** For a file-level dependency, the file's body: everything after the closing frontmatter delimiter. For a section, the heading line that carries the anchor, through the line before the next heading of the same or a higher level, or the end of the file. For an assertion ID, that assertion's table row. Lines inside fenced code blocks (CommonMark fences) are never headings or assertion rows.
+2. **Normalize.** Convert CRLF and CR line endings to LF, strip trailing whitespace from every line, collapse runs of blank lines into one, drop leading and trailing blank lines, and end the text with a single LF.
+3. **Hash.** Take the SHA-256 of the normalized text's UTF-8 bytes. `seen` holds its first 12 lowercase hex digits.
+
+Frontmatter is never hashed. That is what keeps reviews from cascading: updating `seen`, rewording a `summary`, or changing a typed document's `status` leaves the file's hash unchanged, so none of its dependents go stale. Normalization keeps whitespace-only edits from triggering reviews. Every other change counts, including a reworded heading.
+
+Twelve hex digits (48 bits) make an accidental collision between two versions of one section negligible while keeping frontmatter readable. A reference implementation and test vectors are in [L3-files-hashing](L3-files-hashing.md).
+
+## 6. Assertions {#assertions}
 
 | ID                 | Sev. | Assertion                                                                          |
 | ------------------ | ---- | ---------------------------------------------------------------------------------- |
@@ -211,3 +220,7 @@ project/
 | domain-derived     | MUST | A file's domain is derived from its path; it has no frontmatter field.             |
 | domain-not-segment | MUST | Domain is not a `naming_order` segment.                                            |
 | paths-relative     | MUST | All spec paths are resolved relative to the project root, without the `.md` extension. |
+| hash-body-only     | MUST | File-level hashes cover the body only; frontmatter is never hashed.                |
+| section-extent     | MUST | A section's hashed text runs from its anchored heading to the next heading of the same or higher level, ignoring fenced code. |
+| hash-normalization | MUST | Line endings, trailing whitespace, and blank-line runs are normalized before hashing. |
+| hash-format        | MUST | `seen` is the first 12 lowercase hex digits of the SHA-256 of the normalized UTF-8 text. |

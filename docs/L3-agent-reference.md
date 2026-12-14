@@ -1,18 +1,16 @@
 ---
 scope: L3
 summary: "Sentinel for assets/special.md — tracks when the agent reference needs updating"
-modified: 2026-12-14
-reviewed: 2026-12-14
 depends:
-  - path: docs/files/L0-files
-  - path: docs/files/L1-files
-  - path: docs/files/L1-files-typed
-  - path: docs/files/L2-files
-  - path: docs/files/L1-files-assertions
-  - path: docs/files/L2-files-assertions
-  - path: docs/L0-documentation-style
-  - path: docs/L0-tooling
-  - path: docs/L0-divergence
+  - docs/files/L0-files
+  - docs/files/L1-files
+  - docs/files/L1-files-typed
+  - docs/files/L2-files
+  - docs/files/L1-files-assertions
+  - docs/files/L2-files-assertions
+  - docs/L0-documentation-style
+  - docs/L0-tooling
+  - docs/L0-divergence
 dependents:
   - docs/L1-agent-setup
 ---

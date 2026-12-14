@@ -1,15 +1,10 @@
 ---
 scope: L0
 summary: "Recording divergences between spec and implementation"
-modified: 2026-12-14
-reviewed: 2026-12-14
 depends:
-  - path: docs/files/L1-files-typed
-    section: type
-  - path: docs/files/L1-files-assertions
-    section: realization
-  - path: docs/files/L2-files-assertions
-    section: assertion-ids
+  - docs/files/L1-files-typed#type@ed47c892e66c
+  - docs/files/L1-files-assertions#realization@c3c2ba1de2c7
+  - docs/files/L2-files-assertions#assertion-ids@4256bda5bd69
 dependents:
   - docs/L3-agent-reference
 ---
@@ -28,7 +23,7 @@ A deviation is a recorded, intentional divergence between a specification claim 
 
 - A bug — a spec violation is a bug, fixed in code, not recorded as a deviation.
 - A missing feature — uncovered by an assertion, tracked as [realization](files/L1-files-assertions.md#realization), not a deviation.
-- A spec change — if the code is right and the spec is wrong, update the spec and bump `modified`; do not file a deviation.
+- A spec change — if the code is right and the spec is wrong, update the spec, and its dependents go stale automatically; do not file a deviation.
 
 A deviation is the case where the code is *deliberately* not what the spec says, and both are kept: the spec states the intended design, the register records the standing exception and its rationale.
 
@@ -69,7 +64,7 @@ Example:
 
 ## 4. Staleness integration {#staleness-integration}
 
-A deviation register declares every spec it references as a `depends` entry. This is what makes divergences visible from the spec: each referenced spec lists the register among its `dependents`, and the staleness rule applies normally — if a spec is modified after the register was reviewed, the register is flagged for re-verification.
+A deviation register declares every spec it references as a `depends` entry. This is what makes divergences visible from the spec: each referenced spec lists the register among its `dependents`, and the staleness rule applies normally — when a referenced spec section changes, its hash no longer matches the register's `seen`, and the register is flagged for re-verification.
 
 ```yaml
 # docs/deviations.md
@@ -77,18 +72,15 @@ A deviation register declares every spec it references as a `depends` entry. Thi
 type: DEVIATION
 scope: L0
 summary: "Recorded divergences between spec and implementation"
-modified: 2026-12-14
-reviewed: 2026-12-14
 depends:
-  - path: docs/auth/L1-auth
-    section: assertions
+  - docs/auth/L1-auth#assertions@3c8e0b91d4f7
 ---
 ```
 
 Reviewing a flagged register means checking each deviation against the changed spec:
 
 - If the spec changed such that the divergence no longer exists, set the row's `Disposition` to `reconciled-into-spec` (and, ideally, remove the row once reconciled).
-- If the divergence still holds, bump the register's `reviewed` date.
+- If the divergence still holds, update the entry's `seen` to the spec's current hash.
 
 A change to code that makes a recorded divergence inaccurate (e.g., the implementation catches up to the spec) is **not** automatically detected — code is not part of the staleness graph, the same limitation that applies to [realization](files/L1-files-assertions.md#realization). Reconciliation there is manual, recorded via the `Disposition` column.
 

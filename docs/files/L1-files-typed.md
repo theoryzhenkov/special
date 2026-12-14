@@ -1,11 +1,9 @@
 ---
 scope: L1
 summary: "Typed and ephemeral documents — lifecycle, type, status, and their edge rules"
-modified: 2026-12-14
-reviewed: 2026-12-14
 depends:
-  - path: docs/files/L0-files
-  - path: docs/files/L1-files
+  - docs/files/L0-files@a5c64520db85
+  - docs/files/L1-files@b2461cb4ffaf
 context:
   - docs/files/L2-files#type-lifecycle-encoding
 dependents:
@@ -38,7 +36,7 @@ Ephemeral files follow the same frontmatter schema as permanent files. The diffe
 - **Permanent → ephemeral `depends`: forbidden.** A permanent file must never `depends` on an ephemeral file. This ensures deleting ephemeral files never creates dangling references in permanent documentation.
 - **Ephemeral → ephemeral: normal rules.** Ephemeral files that form their own subgraph (e.g. a plan with a detailed design underneath) use standard bidirectional `depends`/`dependents` edges. They share a lifecycle and are deleted together.
 
-Staleness tracking works normally for ephemeral files: if a permanent dependency is modified, the ephemeral file is flagged stale. The difference is that staleness never propagates _from_ an ephemeral file into permanent files, because no permanent file depends on it.
+Staleness tracking works normally for ephemeral files: if a permanent dependency changes, the ephemeral file is flagged stale. The difference is that staleness never propagates _from_ an ephemeral file into permanent files, because no permanent file depends on it.
 
 ## 2. Type {#type}
 
@@ -73,7 +71,7 @@ The value set is open; recommended values are conventional per type:
 | `ISSUE`     | `open` → `resolved` \| `wont-fix`                             |
 | `DEVIATION` | _(no `status`; the register's `disposition` column covers it)_ |
 
-A status change is a content change: bump `modified`, and staleness propagates to dependents normally. When an ephemeral document reaches a terminal status (`done`, `resolved`, `superseded`, `abandoned`), it is a candidate for deletion under its [ephemeral lifecycle](#lifecycle).
+Status lives in frontmatter, which [content hashes](L2-files.md#content-hashes) exclude, so a status change does not make dependents stale. When an ephemeral document reaches a terminal status (`done`, `resolved`, `superseded`, `abandoned`), it is a candidate for deletion under its [ephemeral lifecycle](#lifecycle).
 
 ## 4. Assertions {#assertions}
 

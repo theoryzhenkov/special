@@ -1,13 +1,12 @@
 ---
 scope: L1
 summary: "Assertions contract — the per-section requirement, complete coverage, realization"
-modified: 2026-12-14
-reviewed: 2026-12-14
 depends:
-  - path: docs/files/L0-files
+  - docs/files/L0-files@a5c64520db85
   - path: docs/files/L1-files
     section: scope
     local: assertions-across-scope-levels
+    seen: 5f6d181f1aff
 context:
   - docs/files/L2-files-assertions#assertion-tables
 dependents:

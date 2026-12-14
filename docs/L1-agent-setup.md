@@ -1,10 +1,8 @@
 ---
 scope: L1
 summary: "How to install the SPECial agent reference for AI agents"
-modified: 2026-12-14
-reviewed: 2026-12-14
 depends:
-  - path: docs/L3-agent-reference
+  - docs/L3-agent-reference@886c0e6786a6
 ---
 
 # Agent Setup
@@ -29,7 +27,7 @@ Once installed, the agent can navigate SPECial frontmatter, follow the dependenc
 - Project orientation (`special.conf.toml`, root file, paths)
 - Frontmatter schema and all fields
 - Scope levels (root, L0--L3) and when to read each
-- Staleness detection (`modified`/`reviewed` rules)
+- Staleness detection (`seen` hashes)
 - Assertions (tables, test linking, coverage workflow)
 - Guidance for modifying SPECial files and spec-covered code
 

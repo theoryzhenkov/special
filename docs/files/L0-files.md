@@ -1,8 +1,6 @@
 ---
 scope: L0
 summary: "Why SPECial files carry metadata — staleness, navigation, context budgeting"
-modified: 2026-12-14
-reviewed: 2026-12-14
 dependents:
   - docs/files/L1-files
   - docs/files/L1-files-typed
@@ -25,7 +23,7 @@ The root cause is operational, not technical: enforcement depends on humans reme
 
 ## 2. The approach {#approach}
 
-SPECial makes drift *derivable* rather than asserted. Each file carries a small amount of structured [frontmatter](L1-files.md#frontmatter): what it depends on, when it was last modified, and when it was last verified consistent. From this, a staleness rule (`reviewed < modified` along a dependency edge) computes which files are potentially stale — no hand-maintained status required.
+SPECial makes drift *derivable* rather than asserted. Each file carries a small amount of structured [frontmatter](L1-files.md#frontmatter): what it depends on, and a hash of what each dependency looked like when the file was last verified against it. From this, a staleness rule (a dependency's current hash no longer matches the one recorded) computes which files are potentially stale — no hand-maintained dates or status required.
 
 [Assertions](L1-files-assertions.md) extend the same idea to the spec-to-code gap: a spec declares testable claims, tests link back to them, and coverage — hence [realization](L1-files-assertions.md#realization) — is derived from the links rather than typed in.
 

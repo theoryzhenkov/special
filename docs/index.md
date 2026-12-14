@@ -1,8 +1,6 @@
 ---
 scope: root
 summary: "SPECial standard"
-modified: 2026-12-14
-reviewed: 2026-12-14
 ---
 
 # SPECial
@@ -29,14 +27,12 @@ docs/
   payments/L0-payments.md
 ```
 
-Each file requires frontmatter with at minimum `scope`, `summary`, `modified`, and `reviewed`.
+Each file requires frontmatter with at minimum `scope` and `summary`.
 
 ```yaml
 ---
 scope: L0
 summary: "Auth domain — purpose, constraints, and threat model"
-modified: 2026-12-14
-reviewed: 2026-12-14
 ---
 ```
 
@@ -51,14 +47,12 @@ When changes to file X can make file Y stale, declare the relationship in Y's fr
 ---
 scope: L1
 summary: "Auth contracts and session invariants"
-modified: 2026-12-14
-reviewed: 2026-12-14
 depends:
-  - path: docs/auth/L0-auth
+  - docs/auth/L0-auth@7d2f0c4e9a1b
 ---
 ```
 
-Add the matching `dependents` entry in `docs/auth/L0-auth.md` pointing back to `docs/auth/L1-auth`. SPECial uses this graph to surface potentially stale files: if `L0-auth` is modified after `L1-auth` was last reviewed, `L1-auth` is flagged for verification. See [File contracts](files/L1-files.md) for the full staleness rules and shorthand syntax.
+Add the matching `dependents` entry in `docs/auth/L0-auth.md` pointing back to `docs/auth/L1-auth`. The `@7d2f0c4e9a1b` suffix is a content hash of `L0-auth` as it was when `L1-auth` was last verified against it. When `L0-auth` changes, the hash no longer matches and `L1-auth` is flagged for verification. A new entry without a hash starts out stale; the SPECial CLI fills the hash in once you have checked the file. See [File contracts](files/L1-files.md#staleness) for the full staleness rules and shorthand syntax.
 
 ### 2.3. What next? {#what-next}
 
