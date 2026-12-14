@@ -2,7 +2,7 @@
 scope: L3
 summary: "Reference implementation, edge cases, and test vectors for SPECial content hashes"
 depends:
-  - docs/files/L2-files#content-hashes@9c51eb4eb8cf
+  - docs/files/L2-files#content-hashes@eea125349883
 dependents:
   - docs/L3-agent-reference
 ---

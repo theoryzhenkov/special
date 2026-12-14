@@ -27,6 +27,7 @@ This document covers how SPECial files are named, grouped into domains, navigate
 | paths-relative     | MUST | All spec paths are resolved relative to the project root, without the `.md` extension. |
 | version-key        | SHOULD | `special.conf.toml` declares the SPECial version the project follows.             |
 | no-index-copies    | SHOULD | Summaries are not copied into other files' bodies or into a committed listing; tooling queries the frontmatter instead. |
+| frontmatter-yaml   | MUST | Frontmatter is YAML between a first line `---` and the next line that is exactly `---`. |
 | hash-body-only     | MUST | File-level hashes cover the body only; frontmatter is never hashed.                |
 | section-extent     | MUST | A section's hashed text runs from its anchored heading to the next heading of the same or higher level, ignoring fenced code. |
 | hash-normalization | MUST | Line endings, trailing spaces and tabs, and blank-line runs are normalized before hashing. |
@@ -239,7 +240,7 @@ project/
 
 `seen` values in `depends` are content hashes. Every implementation must compute the same hash for the same content, so the procedure is fixed:
 
-1. **Select the target text.** First convert CRLF and CR line endings to LF. For a file-level dependency, the target is the file's body: everything after the closing frontmatter delimiter. For a section, the heading line that carries the anchor, through the line before the next heading of the same or a higher level, or the end of the file. For an assertion ID, that assertion's table row. Headings are ATX headings (one to six `#` after at most three spaces of indentation); an anchor is `{#id}` at the end of the heading line, spaces inside the braces allowed, and IDs use letters, digits, `-`, and `_`. An assertion row is a table row whose first cell is the ID and whose second cell is `MUST`, `SHOULD`, or `MAY`. Lines inside fenced code blocks (CommonMark fences) are never headings or assertion rows, and an ID that matches more than one heading or row has no hash.
+1. **Select the target text.** First convert CRLF and CR line endings to LF. For a file-level dependency, the target is the file's body: everything after the frontmatter, which opens with a first line of exactly `---` and closes at the next line of exactly `---`. For a section, the heading line that carries the anchor, through the line before the next heading of the same or a higher level, or the end of the file. For an assertion ID, that assertion's table row. Headings are ATX headings (one to six `#` after at most three spaces of indentation); an anchor is `{#id}` at the end of the heading line, spaces inside the braces allowed, and IDs use letters, digits, `-`, and `_`. An assertion row is a table row whose first cell is the ID and whose second cell is `MUST`, `SHOULD`, or `MAY`. Lines inside fenced code blocks (CommonMark fences) are never headings or assertion rows, and an ID that matches more than one heading or row has no hash.
 2. **Normalize.** Strip trailing spaces and tabs from every line, collapse runs of blank lines into one, drop leading and trailing blank lines, and end the text with a single LF.
 3. **Hash.** Take the SHA-256 of the normalized text's UTF-8 bytes. `seen` holds its first 12 lowercase hex digits.
 

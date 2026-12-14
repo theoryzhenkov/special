@@ -39,7 +39,7 @@ Every SPECial file carries frontmatter with two required fields, `scope` and `su
 
 ## 1. Frontmatter {#frontmatter}
 
-Frontmatter is a YAML, TOML, or JSON block at the start of the file.
+Frontmatter is YAML between two `---` lines that open the file.
 
 ```yaml
 ---

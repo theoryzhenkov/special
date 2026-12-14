@@ -3,9 +3,9 @@ scope: L3
 summary: "Sentinel for the agent card and reference in assets/ — flags them when the standard changes"
 depends:
   - docs/files/L0-files@3098ee021a05
-  - docs/files/L1-files@d939b6ec34a1
+  - docs/files/L1-files@5f9f4f0a9b87
   - docs/files/L1-files-typed@dbd5be717d1e
-  - docs/files/L2-files@43399cf88978
+  - docs/files/L2-files@0a9eb6d2f958
   - docs/files/L1-files-assertions@b21c65629be2
   - docs/files/L2-files-assertions@9eb60c864634
   - docs/L0-documentation-style@8f55a45a2b8a
