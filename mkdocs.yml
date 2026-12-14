@@ -54,6 +54,7 @@ nav:
   - Assertions: files/L1-files-assertions.md
   - Assertion Format: files/L2-files-assertions.md
   - Documentation Style: L0-documentation-style.md
+  - Documentation Style Rules: L1-documentation-style.md
   - Tooling: L0-tooling.md
   - Divergence: L0-divergence.md
   - Agent Reference Sentinel: L3-agent-reference.md

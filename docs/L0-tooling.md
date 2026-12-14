@@ -3,11 +3,14 @@ scope: L0
 summary: "What the SPECial CLI is for: the checks and queries that are impractical by hand"
 depends:
   - docs/files/L0-files#project-structure@d3ce6f66e269
-  - docs/files/L1-files@931afda30d69
-  - docs/files/L1-files-typed@bcb9a4381468
-  - docs/files/L2-files@928004d5bdd2
-  - docs/files/L1-files-assertions@0ec50e05218b
-  - docs/files/L2-files-assertions@d6ef6eb2c395
+  - docs/files/L1-files#schema@b47dacc793cb
+  - docs/files/L1-files#staleness@ec51dcfa955f
+  - docs/files/L1-files#code@29696a2ee580
+  - docs/files/L2-files#queries@5f0b6902c859
+  - docs/files/L2-files#content-hashes@3582a957be67
+  - docs/files/L2-files#domain-and-subdomain@c551536003c4
+  - docs/files/L1-files-assertions#realization@c3c2ba1de2c7
+  - docs/files/L2-files-assertions#coverage-reporting@219226c38a67
 dependents:
   - docs/L3-agent-reference
 ---

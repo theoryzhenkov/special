@@ -34,10 +34,6 @@ Assertions are not tests. They don't contain executable code and SPECial does no
 
 SPECial requires assertions. An L1–L3 spec file declares its testable claims as assertions, and every MUST assertion is covered by at least one linked test — complete coverage. This is what makes SPECial's SDD true TDD: the spec states what must hold, tests prove it, and the gap between spec and tests is closed by construction rather than by discipline.
 
-L0 motivation documents are exempt — they state *why* a domain exists, not *what* the code must do, so they have no testable truths to assert. If an L0 claim is precise enough to test, it belongs in an L1.
-
-The recommended granularity is one assertion table per section that states testable behavior; a file with a single cohesive contract may use one table for the file. Assertion format and linking conventions are in [L2-files-assertions](L2-files-assertions.md).
-
 ### Assertions {#requirement-assertions}
 
 | ID                | Sev.   | Assertion                                                                              |
@@ -46,6 +42,10 @@ The recommended granularity is one assertion table per section that states testa
 | per-section       | MUST   | Every section in an L1–L3 spec that states testable behavior declares an assertion table. |
 | l0-exempt         | MUST   | L0 documents are exempt from the assertion requirement.                                |
 | track-realization | SHOULD | A SPECial implementation tracks specification realization through assertion coverage. |
+
+L0 motivation documents are exempt — they state *why* a domain exists, not *what* the code must do, so they have no testable truths to assert. If an L0 claim is precise enough to test, it belongs in an L1.
+
+The recommended granularity is one assertion table per section that states testable behavior; a file with a single cohesive contract may use one table for the file. Assertion format and linking conventions are in [L2-files-assertions](L2-files-assertions.md).
 
 ## 3. Assertions across scope levels {#assertions-across-scope-levels}
 

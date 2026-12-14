@@ -2,12 +2,13 @@
 scope: L0
 summary: "SPECial style guide"
 dependents:
+  - docs/L1-documentation-style
   - docs/L3-agent-reference
 ---
 
 # Documentation style
 
-This document defines writing conventions for SPECial file bodies. 
+This document defines writing conventions for SPECial file bodies. The testable rules that keep bodies cheap to read (abstract first, contract first, size budgets) are in [L1-documentation-style](L1-documentation-style.md).
 
 ## 1. References {#references}
 

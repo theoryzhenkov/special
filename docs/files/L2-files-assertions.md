@@ -2,11 +2,11 @@
 scope: L2
 summary: "Assertion table format, test and code linking, coverage, staleness integration"
 depends:
-  - docs/files/L1-files-assertions@0ec50e05218b
+  - docs/files/L1-files-assertions@a445e8143eeb
   - path: docs/files/L1-files
     section: depends
     local: cross-spec-assertions
-    seen: 81bdda41d3c6
+    seen: 7f55d61b9f18
 dependents:
   - docs/L0-tooling
   - docs/L0-divergence
@@ -16,6 +16,16 @@ dependents:
 # Assertion format
 
 This document defines the assertion table format, the test- and code-linking conventions, coverage requirements, and how assertions integrate with SPECial's staleness mechanism. The assertion *requirement* is in [L1-files-assertions](L1-files-assertions.md).
+
+## Assertions {#assertions}
+
+| ID                    | Sev. | Assertion                                                                          |
+| --------------------- | ---- | ---------------------------------------------------------------------------------- |
+| assertion-table-format | MUST | Assertions appear as Markdown tables under a heading containing "Assertions".     |
+| unique-ids            | MUST | Assertion IDs are unique within their spec file.                                  |
+| severity-column       | MUST | The Sev. column is an RFC 2119 keyword (`MUST`, `SHOULD`, or `MAY`).            |
+| must-coverage         | MUST | Every MUST assertion has at least one linked test.                                 |
+| code-link-advisory    | MAY  | Implementation code may reference assertions via the `spec:` comment; such links carry no staleness weight. |
 
 ## 1. Assertion tables {#assertion-tables}
 
@@ -187,13 +197,3 @@ depends:
 When the assertion section of `docs/L1-auth.md` changes, its hash no longer matches the sentinel's `seen`, and the test suite is flagged for review. After updating the tests, update `seen`. A sentinel can also depend on individual assertions (`docs/L1-auth#token-fields@…`), so that only the tests for the assertion that changed are flagged. Projects using sentinels include the test directory in [`paths`](L2-files.md#configuration) so tooling discovers them, and the spec may list the sentinel among its `dependents`.
 
 Projects that don't want sentinel files can rely on the comment convention alone: tooling parses `spec:` comments and uses version control history to flag tests whose linked assertion changed in a later commit than the test itself. The sentinel approach is exact; the comment approach is lighter weight.
-
-## 6. Assertions {#assertions}
-
-| ID                    | Sev. | Assertion                                                                          |
-| --------------------- | ---- | ---------------------------------------------------------------------------------- |
-| assertion-table-format | MUST | Assertions appear as Markdown tables under a heading containing "Assertions".     |
-| unique-ids            | MUST | Assertion IDs are unique within their spec file.                                  |
-| severity-column       | MUST | The Sev. column is an RFC 2119 keyword (`MUST`, `SHOULD`, or `MAY`).            |
-| must-coverage         | MUST | Every MUST assertion has at least one linked test.                                 |
-| code-link-advisory    | MAY  | Implementation code may reference assertions via the `spec:` comment; such links carry no staleness weight. |

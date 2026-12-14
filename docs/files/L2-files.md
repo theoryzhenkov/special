@@ -4,8 +4,8 @@ summary: "File naming, domain structure, navigation, configuration, path resolut
 depends:
   - docs/files/L0-files#navigation-and-context@fda384ca74f9
   - docs/files/L0-files#project-structure@d3ce6f66e269
-  - docs/files/L1-files@931afda30d69
-  - docs/files/L1-files-typed@bcb9a4381468
+  - docs/files/L1-files@f25f27ad6402
+  - docs/files/L1-files-typed@3ee40063032c
 dependents:
   - docs/files/L3-files-hashing
   - docs/L0-tooling
@@ -15,6 +15,20 @@ dependents:
 # File structure
 
 This document covers how SPECial files are named, grouped into domains, navigated, and resolved. Frontmatter contracts and staleness invariants are in [L1-files](L1-files.md); motivation in [L0-files](L0-files.md).
+
+## Assertions {#assertions}
+
+| ID                 | Sev. | Assertion                                                                          |
+| ------------------ | ---- | ---------------------------------------------------------------------------------- |
+| scope-prefix       | MUST | A file's scope is encoded as its filename prefix.                                  |
+| domain-derived     | MUST | A file's domain is derived from its path; it has no frontmatter field.             |
+| domain-not-segment | MUST | Domain is not a `naming_order` segment.                                            |
+| paths-relative     | MUST | All spec paths are resolved relative to the project root, without the `.md` extension. |
+| no-index-copies    | SHOULD | Summaries are not copied into other files' bodies or into a committed listing; tooling queries the frontmatter instead. |
+| hash-body-only     | MUST | File-level hashes cover the body only; frontmatter is never hashed.                |
+| section-extent     | MUST | A section's hashed text runs from its anchored heading to the next heading of the same or higher level, ignoring fenced code. |
+| hash-normalization | MUST | Line endings, trailing whitespace, and blank-line runs are normalized before hashing. |
+| hash-format        | MUST | `seen` is the first 12 lowercase hex digits of the SHA-256 of the normalized UTF-8 text. |
 
 ## 1. File naming {#file-naming}
 
@@ -228,17 +242,3 @@ project/
 Frontmatter is never hashed. That is what keeps reviews from cascading: updating `seen`, rewording a `summary`, or changing a typed document's `status` leaves the file's hash unchanged, so none of its dependents go stale. Normalization keeps whitespace-only edits from triggering reviews. Every other change counts, including a reworded heading.
 
 Twelve hex digits (48 bits) make an accidental collision between two versions of one section negligible while keeping frontmatter readable. A reference implementation and test vectors are in [L3-files-hashing](L3-files-hashing.md).
-
-## 6. Assertions {#assertions}
-
-| ID                 | Sev. | Assertion                                                                          |
-| ------------------ | ---- | ---------------------------------------------------------------------------------- |
-| scope-prefix       | MUST | A file's scope is encoded as its filename prefix.                                  |
-| domain-derived     | MUST | A file's domain is derived from its path; it has no frontmatter field.             |
-| domain-not-segment | MUST | Domain is not a `naming_order` segment.                                            |
-| paths-relative     | MUST | All spec paths are resolved relative to the project root, without the `.md` extension. |
-| no-index-copies    | SHOULD | Summaries are not copied into other files' bodies or into a committed listing; tooling queries the frontmatter instead. |
-| hash-body-only     | MUST | File-level hashes cover the body only; frontmatter is never hashed.                |
-| section-extent     | MUST | A section's hashed text runs from its anchored heading to the next heading of the same or higher level, ignoring fenced code. |
-| hash-normalization | MUST | Line endings, trailing whitespace, and blank-line runs are normalized before hashing. |
-| hash-format        | MUST | `seen` is the first 12 lowercase hex digits of the SHA-256 of the normalized UTF-8 text. |

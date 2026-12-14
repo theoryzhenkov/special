@@ -2,12 +2,11 @@
 scope: L1
 summary: "Typed and ephemeral documents — lifecycle, type, status, and their edge rules"
 depends:
-  - docs/files/L1-files@931afda30d69
+  - docs/files/L1-files@f25f27ad6402
 context:
   - docs/files/L2-files#type-lifecycle-encoding
 dependents:
   - docs/files/L2-files
-  - docs/L0-tooling
   - docs/L0-divergence
   - docs/L3-agent-reference
 ---
@@ -15,6 +14,15 @@ dependents:
 # Typed documents
 
 Most SPECial files are permanent documentation. Some exist for a bounded period or serve a specific purpose — plans, issues, RFCs, deviation registers. This document defines the frontmatter fields that classify them and the rules that keep their lifecycle from damaging permanent documentation. The core schema is in [L1-files](L1-files.md).
+
+## Assertions {#assertions}
+
+| ID                        | Sev.   | Assertion                                                                                    |
+| ------------------------- | ------ | -------------------------------------------------------------------------------------------- |
+| no-permanent-on-ephemeral | MUST   | A permanent file never depends on an ephemeral file.                                         |
+| type-default-lifecycle    | MAY    | A type's default lifecycle applies unless overridden by an explicit `lifecycle` field.       |
+| satisfies-ids-exist       | MUST   | Every `satisfies` entry names an existing assertion.                                         |
+| satisfies-covered-on-done | SHOULD | Every `satisfies` assertion has a passing linked test before the document reaches a terminal status. |
 
 ## 1. Lifecycle {#lifecycle}
 
@@ -92,12 +100,3 @@ satisfies:
 With section-precise `depends` and [`context`](L1-files.md#context), a typed document becomes a self-contained hand-off. A coordinator gives a worker agent the plan plus exactly the sections it names, and the `satisfies` list tells the worker what done means. When the document reaches a terminal status, coverage is the acceptance check: each listed assertion has a linked, passing test before a `PLAN` moves to `done` or an `ISSUE` to `resolved`.
 
 `satisfies` carries no staleness weight and, like any edge from an ephemeral file, needs no inverse in the permanent spec. Its entries must name assertions that exist; a renamed or removed assertion leaves a dangling reference that tooling reports.
-
-## 5. Assertions {#assertions}
-
-| ID                        | Sev.   | Assertion                                                                                    |
-| ------------------------- | ------ | -------------------------------------------------------------------------------------------- |
-| no-permanent-on-ephemeral | MUST   | A permanent file never depends on an ephemeral file.                                         |
-| type-default-lifecycle    | MAY    | A type's default lifecycle applies unless overridden by an explicit `lifecycle` field.       |
-| satisfies-ids-exist       | MUST   | Every `satisfies` entry names an existing assertion.                                         |
-| satisfies-covered-on-done | SHOULD | Every `satisfies` assertion has a passing linked test before the document reaches a terminal status. |
