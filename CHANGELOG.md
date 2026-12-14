@@ -11,15 +11,15 @@ Staleness is now computed from content hashes, sections are addressed by explici
 
 ### Added
 
-- `context`: a reading list with no staleness weight.
-- `code`: implementation globs for spec-to-code navigation, plus an advisory version-control drift signal.
-- `satisfies`: the assertions a PLAN or ISSUE will make true.
-- `version` in `special.conf.toml`.
-- Navigation queries over frontmatter (summaries, frontmatter, section, reverse dependencies, reading set, stale, assertions).
-- Content hash procedure (L2-files) with a reference implementation and test vectors (L3-files-hashing).
-- L1-documentation-style: abstract first, contract first, size budgets per scope.
-- `path[#id][@seen]` shorthand for `depends` entries.
-- Agent card (`special.md`) and full agent reference (`special-reference.md`), replacing the single agent reference.
+- Add `context`, a reading list with no staleness weight.
+- Add `code`, implementation globs for spec-to-code navigation, with an advisory version-control drift signal.
+- Add `satisfies`, the assertions a PLAN or ISSUE will make true.
+- Add `version` to `special.conf.toml`.
+- Define navigation queries over frontmatter: summaries, frontmatter, section, reverse dependencies, reading set, stale, assertions.
+- Define the content hash procedure (L2-files), with a reference implementation and test vectors (L3-files-hashing).
+- Add L1-documentation-style: abstract first, contract first, size budgets per scope.
+- Add the `path[#id][@seen]` shorthand for `depends` entries.
+- Replace the single agent reference with an agent card (`special.md`) and a full reference (`special-reference.md`).
 
 ### Changed
 
@@ -38,4 +38,4 @@ Staleness is now computed from content hashes, sections are addressed by explici
 2. Give every heading referenced by `section` or `local` an explicit `{#id}` anchor, and replace those values with the IDs.
 3. Remove `modified` and `reviewed` from every file.
 4. Remove `depends` edges on the root index; move edges that only aid understanding to `context`.
-5. Verify each file against its dependencies and record `seen` hashes, with the SPECial CLI or the `spechash` function in the agent reference.
+5. Verify each file against its dependencies and record `seen` hashes, using the `spechash` function in the agent reference until the SPECial CLI exists.

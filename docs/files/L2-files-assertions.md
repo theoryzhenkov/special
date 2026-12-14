@@ -2,11 +2,11 @@
 scope: L2
 summary: "Assertion table format, test and code linking, coverage, staleness integration"
 depends:
-  - docs/files/L1-files-assertions@a445e8143eeb
+  - docs/files/L1-files-assertions@b21c65629be2
   - path: docs/files/L1-files
     section: depends
     local: cross-spec-assertions
-    seen: 7f55d61b9f18
+    seen: 3401ae0b2485
 dependents:
   - docs/L0-tooling
   - docs/L0-divergence
@@ -138,7 +138,7 @@ def issue_token(user):
     ...
 ```
 
-Code→spec links are **advisory navigation**, not a staleness-tracked edge. They carry no semantic weight — like `dependents` — because code is not part of the staleness graph: there is no edge from a spec to a source file, so a code change cannot flag the spec, and a spec change cannot be verified against code by the `reviewed < modified` rule. This is the same limitation that applies to [realization](L1-files-assertions.md#realization).
+Code→spec links are **advisory navigation**, not a staleness-tracked edge. They carry no semantic weight — like `dependents` — because code is not part of the staleness graph: there is no edge from a spec to a source file, so a code change cannot flag the spec, and a spec change cannot be verified against code by comparing `seen` hashes. This is the same limitation that applies to [realization](L1-files-assertions.md#realization).
 
 The verifiable relationship remains the **test→spec** link: a test proves the assertion, and coverage is derived from that. A code comment only helps a reader *find* the governing spec; it does not establish that the code satisfies it. Treat code→spec links as discoverability aids, in keeping with derive-over-assert: the truth of "this code implements spec X" comes from the test, not from the comment. The opposite direction, from a spec to its code, is the spec's [`code`](L1-files.md#code) field, which is equally advisory.
 

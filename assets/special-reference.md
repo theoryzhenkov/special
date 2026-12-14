@@ -26,7 +26,7 @@ grep -r -m1 -H '^summary:' docs/auth --include='L1-*.md'
 wc -c docs/auth/*.md | sort -n
 
 # frontmatter only
-sed -n '2,/^---$/p' docs/auth/L1-auth.md
+sed -n '2,/^---$/{/^---$/!p;}' docs/auth/L1-auth.md
 
 # one section by anchor
 awk -v id=token-schema '/^(```|~~~)/{fz=!fz} !fz && /^#+ /{match($0,/^#+/); l=RLENGTH; if(p && l<=lv) exit; if(index($0,"{#" id "}")){p=1; lv=l}} p' docs/auth/L1-auth.md
@@ -36,20 +36,20 @@ awk -v t=docs/auth/L1-auth 'FNR==1{fm=($0=="---");d=0;next} fm&&/^---$/{fm=0} !f
   /^[a-z_]+:/{d=/^depends:/} d&&$0~("(- |path: *)"t"([#@ ]|$)"){print FILENAME;nextfile}' $(find docs -name '*.md')
 
 # every MUST assertion as path#id (skips code fences)
-awk '/^(```|~~~)/{fz=!fz;next} !fz && /^\| *[a-z0-9-]+ *\| *MUST *\|/{split($0,c,"|"); gsub(/ /,"",c[2]);
+awk '/^(```|~~~)/{fz=!fz;next} !fz && /^\| *[A-Za-z0-9_-]+ *\| *MUST *\|/{split($0,c,"|"); gsub(/ /,"",c[2]);
   f=FILENAME; sub(/\.md$/,"",f); print f "#" c[2]}' $(find docs -name '*.md')
 
 # tests linked to an assertion
-grep -rnE '(#|//) spec: docs/auth/L1-auth#token-fields' tests
+grep -rnE '(#|//) spec: docs/auth/L1-auth#token-fields([^A-Za-z0-9_-]|$)' tests
 
 # content hash of a file or section: compare with an entry's @seen
-spechash() { awk 'n>=2; /^---$/ && n<2 {n++}' "$1.md" |
+spechash() { perl -0777 -pe 's/\r\n?/\n/g' "$1.md" | awk 'NR==1 && !/^---$/{n=2} n>=2; /^---$/ && n<2 {n++}' |
   if [ -n "$2" ]; then awk -v id="$2" '/^(```|~~~)/{fz=!fz} !fz && /^#+ /{match($0,/^#+/); l=RLENGTH; if(p && l<=lv) exit; if(index($0,"{#" id "}")){p=1; lv=l}} p'; else cat; fi |
   perl -0777 -pe 's/\r\n?/\n/g; s/[ \t]+$//mg; s/\n{3,}/\n\n/g; s/\A\n+//; s/\n*\z/\n/' | shasum -a 256 | cut -c1-12; }
 spechash docs/auth/L1-auth token-schema
 ```
 
-`spechash` does not hash assertion rows, and its fence handling is simpler than CommonMark, so a section that contains a fence inside another fence hashes differently. A result of `01ba4719c80b` is the hash of empty text: the anchor was not found.
+`spechash` does not hash assertion rows, expects anchors written exactly as `{#id}`, and handles fences more simply than CommonMark, so a section with a fence nested inside another fence hashes differently. A result of `01ba4719c80b` is the hash of empty text: the anchor was not found.
 
 ## 3. Frontmatter {#frontmatter}
 
@@ -133,7 +133,7 @@ Every L1–L3 section that states testable behavior has a table; L0 is exempt. T
 
 > Complete reference: [Typed documents](https://theoryzhenkov.github.io/SPECial/files/L1-files-typed/)
 
-`PLAN`, `ISSUE`, and `RFC` default to `ephemeral`; `DEVIATION` and custom types to `permanent`. An ephemeral file may depend on permanent ones without an inverse entry, but a permanent file never depends on an ephemeral one. Status values: PLAN `draft → accepted → in-progress → done | abandoned`, RFC `draft → accepted → superseded`, ISSUE `open → resolved | wont-fix`. A terminal status marks an ephemeral doc for deletion. `satisfies` lists the assertions a plan or issue will make true; they should all have passing tests before it reaches a terminal status.
+`PLAN`, `ISSUE`, and `RFC` default to `ephemeral`; `DEVIATION` and custom types to `permanent`. An ephemeral file may depend on permanent ones without an inverse entry, but a permanent file never depends on an ephemeral one. Status values: PLAN `draft → accepted → in-progress → done | abandoned`, RFC `draft → accepted → superseded`, ISSUE `open → resolved | wont-fix`. A terminal status marks an ephemeral doc for deletion. `satisfies` lists the assertions a plan or issue will make true; they should all have passing tests before a plan reaches `done` or an issue `resolved`.
 
 ## 9. Divergence {#divergence}
 

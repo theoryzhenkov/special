@@ -28,7 +28,7 @@ Every SPECial file carries frontmatter with two required fields, `scope` and `su
 | review-sets-seen        | MUST   | Verifying a file against a target sets that entry's `seen` to the target's current hash.      |
 | no-review-cascade       | MUST   | Updating `seen` never makes another file stale.                                               |
 | depends-source-of-truth | MUST   | `depends` is the source of truth for staleness; `dependents` is a navigation aid only.        |
-| edge-symmetry           | SHOULD | Every `depends` edge has a matching `dependents` edge and vice versa.                         |
+| edge-symmetry           | SHOULD | Every `depends` edge has a matching file-level `dependents` edge and vice versa, except edges from ephemeral files and to test sentinels. |
 | narrow-depends          | SHOULD | `depends` names the narrowest target that can invalidate the file; the root index is not a dependency target. |
 | explicit-anchors        | MUST   | Every heading referenced by `section`, `local`, or `path#id` carries an explicit `{#id}` anchor. |
 | anchor-namespace        | MUST   | Section anchors and assertion IDs are unique together within a file.                          |
@@ -46,8 +46,13 @@ Frontmatter is a YAML, TOML, or JSON block at the start of the file.
 scope: L1
 summary: "OAuth2/OIDC flows, token lifecycle, session management"
 depends:
-  - docs/auth/L0-auth@7d2f0c4e9a1b
-  - docs/auth/L2-user-model#token-schema@91c0e5f3a2b8
+  - docs/auth/L0-auth@7d2f0c4e9a1b                     # file-level
+  - docs/auth/L2-user-model#token-schema@91c0e5f3a2b8  # section-level
+  - docs/auth/L1-session                                # never verified: stale
+  - path: docs/auth/L2-user-model                       # full form, for local
+    section: token-claims
+    local: validation-rules
+    seen: 4be1c09a77d2
 context:
   - docs/auth/L1-session#token-refresh
 code:
@@ -63,8 +68,8 @@ dependents:
 | ------------ | ---------- | ---- | --------------------------------------------------------------------------------------------- |
 | `scope`      | `enum`     | yes  | Depth of detail: `root`, L0–L3. Also the filename prefix.                                     |
 | `summary`    | `string`   | yes  | One-line description, used for [navigation](L2-files.md#navigation).                          |
-| `depends`    | `object[]` | no   | Targets whose changes can make this file stale. See [Depends](#depends).                      |
-| `dependents` | `object[]` | no   | Inverse of `depends`, for navigation. See [Dependents](#dependents).                          |
+| `depends`    | `(string \| object)[]` | no | Targets whose changes can make this file stale. See [Depends](#depends).                      |
+| `dependents` | `string[]` | no   | Inverse of `depends`, for navigation. See [Dependents](#dependents).                          |
 | `context`    | `string[]` | no   | Reading list for working on this file. See [Context](#context).                               |
 | `code`       | `string[]` | no   | Globs of the implementation this file governs. See [Code](#code).                             |
 | `lifecycle`  | `enum`     | no   | `permanent` (default) or `ephemeral`. See [Lifecycle](L1-files-typed.md#lifecycle).           |
@@ -88,7 +93,7 @@ A file's domain comes from its path, not from a field. See [Domain and subdomain
 
 Y depends on X when a change to X can make Y wrong. `depends` is the **source of truth** for staleness.
 
-Depend on the narrowest target that can actually invalidate the file: a section rather than a whole file when only one section matters. Every edge that fires on an irrelevant change costs a review, and reviews that never find anything teach readers to skip them. Belonging to the same project or domain is not a dependency, and the root index is almost never a valid target. A file needed only to *understand* this one belongs in [`context`](#context).
+Depend on the narrowest target that can actually invalidate the file: a section rather than a whole file when only one section matters. Edges that fire on irrelevant changes cost reviews, and fruitless reviews teach readers to skip them. Belonging to the same project or domain is not a dependency, and the root index is not a valid target. A file needed only to *understand* this one belongs in [`context`](#context).
 
 | Field     | Type     | Req. | Description                                                                                         |
 | --------- | -------- | ---- | --------------------------------------------------------------------------------------------------- |
@@ -97,18 +102,7 @@ Depend on the narrowest target that can actually invalidate the file: a section 
 | `local`   | `string` | no   | Anchor ID of the section in this file that depends on `section`. Omitted: the whole file.           |
 | `seen`    | `string` | no   | [Content hash](L2-files.md#content-hashes) of the target at the last verification. Absent: never verified. |
 
-Entries use the one-line shorthand `path[#section][@seen]` unless they need `local`:
-
-```yaml
-depends:
-  - docs/L0-accessibility@4be1c09a77d2                 # file-level, verified
-  - docs/auth/L2-user-model#token-schema@91c0e5f3a2b8  # section-level, verified
-  - docs/auth/L0-auth                                  # never verified: stale
-  - path: docs/auth/L2-user-model                      # full form, for local
-    section: token-schema
-    local: validation-rules
-    seen: 91c0e5f3a2b8
-```
+Entries use the one-line shorthand `path[#section][@seen]` unless they need `local`, as in the [example](#frontmatter) above.
 
 `section` and `local` name sections by **explicit anchor**, never by heading text, so renumbering or rewording a heading breaks nothing. Any heading that a `section`, `local`, or `path#id` reference points at carries one, in attribute-list syntax:
 
@@ -119,11 +113,11 @@ depends:
 Section anchors and [assertion IDs](L2-files-assertions.md#assertion-ids) share one namespace per file, so `path#id` addresses either; a `section` that names an assertion scopes the dependency to that one row. A reference to a missing file, anchor, or assertion is dangling, and tooling reports it.
 
 !!! note
-    Attribute-list anchors render on MkDocs (with `attr_list`), Pandoc, and most static site generators. GitHub's Markdown view shows them as literal text.
+    Attribute-list anchors render on MkDocs (with `attr_list`) and Pandoc. GitHub's Markdown view shows them as literal text.
 
 #### 1.1.3. Dependents {#dependents}
 
-`dependents` lists the files that depend on this one, using the same entry forms without `seen`. It carries **no semantic weight**: staleness is always computed from `depends`, and tooling can compute the same list as a [reverse-dependency query](L2-files.md#queries). When present, it should mirror `depends` exactly.
+`dependents` lists the files that depend on this one, as plain paths: an entry names a file even when the edge it mirrors is section-level. It carries **no semantic weight**: staleness is always computed from `depends`, and tooling can compute the same list as a [reverse-dependency query](L2-files.md#queries). When present, it mirrors `depends`, with two exceptions: permanent files do not list [ephemeral](L1-files-typed.md#lifecycle) dependents, and listing a [test sentinel](L2-files-assertions.md#staleness-integration) is optional.
 
 #### 1.1.4. Context {#context}
 
@@ -141,14 +135,14 @@ Context targets never make the file stale and need no inverse. Tooling combines 
 
 `code` lists the implementation a spec governs, as globs relative to the project root. It takes an agent from a spec straight to its files, the reverse of [`spec:` comments](L2-files-assertions.md#code-linking). Code stays outside the staleness graph, since hashing source trees would turn every refactor into a spec review, so `code` never makes a file stale.
 
-Tooling may derive an advisory signal from version control: files matching `code` that changed in commits after the spec file last changed. It is the closest SPECial gets to noticing that an implementation drifted from, or caught up with, its spec.
+Tooling may derive an advisory signal from version control: files matching `code` that changed after the spec file last did, a hint that the implementation drifted from, or caught up with, its spec.
 
 #### 1.1.6. Staleness {#staleness}
 
-Each `depends` entry records what the file was last verified against: `seen` holds the [content hash](L2-files.md#content-hashes) of the target — the whole file, or only its `section` — at that time.
+`seen` holds the [content hash](L2-files.md#content-hashes) of an entry's target — the whole file, or only its `section` — when this file was last verified against it.
 
 The staleness rule: an entry is **stale** when it has no `seen`, or its `seen` differs from the target's current hash. A file with a stale entry is **potentially stale** and needs verification against the targets that changed.
 
-If the file is still consistent with a changed target, set `seen` to the target's current hash. If not, edit the file, then set `seen`. Frontmatter is never hashed, so updating `seen` cannot make another file stale: reviews do not cascade. Body edits do: they change the file's own hash, which stales every entry pointing at it, until each affected file has been verified. Nothing is bumped by hand, so no edit goes unnoticed.
+If the file is still consistent with a changed target, set `seen` to the target's current hash. If not, edit the file, then set `seen`. Frontmatter is never hashed, so updating `seen` cannot make another file stale: reviews do not cascade. Body edits do: they change the file's hash, and the hash of any section they touch, so every entry pointing at changed text goes stale until its file has been verified.
 
-Hashing takes tooling. The SPECial CLI reports stale entries and updates `seen` after a review; [L3-files-hashing](L3-files-hashing.md) has a reference implementation.
+Hashing takes tooling: the SPECial CLI, once it exists, or the `spechash` shell function in the agent reference. [L3-files-hashing](L3-files-hashing.md) has a reference implementation.

@@ -11,7 +11,7 @@ SPECial is a specification standard for spec-driven development. This is version
 
 ## 1.1. When to use SPECial {#when-to-use-special}
 
-Use SPECial when you have non-trivial amount of interconnected domains that need documentation and are subject to modification over time. SPECial is specifically optimised towards projects that employ LLM agents as active contributors / maintainers, but it is perfectly suitable for human-only usage.
+Use SPECial when a project has several interconnected domains whose documentation changes over time. It is built for projects where LLM agents contribute and maintain code, and works just as well for human-only teams.
 
 SPECial's main implementation uses Markdown files as a basis of its [file structure](files/L0-files.md). You can use other file formats provided you have some metadata storage solution (either built-in into the file format, or external). 
 
@@ -52,7 +52,7 @@ depends:
 ---
 ```
 
-Add the matching `dependents` entry in `docs/auth/L0-auth.md` pointing back to `docs/auth/L1-auth`. The `@7d2f0c4e9a1b` suffix is a content hash of `L0-auth` as it was when `L1-auth` was last verified against it. When `L0-auth` changes, the hash no longer matches and `L1-auth` is flagged for verification. A new entry without a hash starts out stale; the SPECial CLI fills the hash in once you have checked the file. See [File contracts](files/L1-files.md#staleness) for the full staleness rules and shorthand syntax.
+Add the matching `dependents` entry in `docs/auth/L0-auth.md` pointing back to `docs/auth/L1-auth`. The `@7d2f0c4e9a1b` suffix is a content hash of `L0-auth` as it was when `L1-auth` was last verified against it. When `L0-auth` changes, the hash no longer matches and `L1-auth` is flagged for verification. A new entry without a hash starts out stale until you check the file and record the hash, with the `spechash` function from the agent reference until the SPECial CLI exists. See [File contracts](files/L1-files.md#staleness) for the staleness rules and [Depends](files/L1-files.md#depends) for the shorthand syntax.
 
 ### 2.3. What next? {#what-next}
 

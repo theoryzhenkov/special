@@ -3,11 +3,11 @@ scope: L0
 summary: "What the SPECial CLI is for: the checks and queries that are impractical by hand"
 depends:
   - docs/files/L0-files#project-structure@d3ce6f66e269
-  - docs/files/L1-files#schema@b47dacc793cb
-  - docs/files/L1-files#staleness@ec51dcfa955f
-  - docs/files/L1-files#code@29696a2ee580
+  - docs/files/L1-files#schema@95f055fd0114
+  - docs/files/L1-files#staleness@68a262aeaf7e
+  - docs/files/L1-files#code@461d99587767
   - docs/files/L2-files#queries@5f0b6902c859
-  - docs/files/L2-files#content-hashes@3dd484da0c0c
+  - docs/files/L2-files#content-hashes@9c51eb4eb8cf
   - docs/files/L2-files#domain-and-subdomain@c551536003c4
   - docs/files/L1-files-assertions#realization@c3c2ba1de2c7
   - docs/files/L2-files-assertions#coverage-reporting@219226c38a67
@@ -17,7 +17,7 @@ dependents:
 
 # Tooling
 
-Since SPECial 0.2, part of the standard is impractical without tooling: nobody normalizes and hashes a section by hand to fill in `seen`. The SPECial CLI does that work, along with every check that would otherwise depend on a reader's discipline:
+Part of the standard is impractical without tooling: nobody normalizes and hashes a section by hand to fill in `seen`. The SPECial CLI does that work, along with every check that would otherwise depend on a reader's discipline:
 
 - Answering the [navigation queries](files/L2-files.md#queries) (summaries, frontmatter, sections, reverse dependencies, reading sets) so agents load only what a task needs
 - Validating frontmatter against the schema, and reporting dangling references to files, anchors, and assertion IDs

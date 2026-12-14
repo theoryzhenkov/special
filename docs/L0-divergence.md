@@ -60,7 +60,7 @@ Example:
 
 ### 3.2. Referencing spec claims {#referencing-spec-claims}
 
-`Ref` points at the precise spec claim being diverged from. When the claim is an [assertion](files/L2-files-assertions.md#assertion-ids), use its qualified ID: `docs/auth/L1-auth#token-fields`. When it is a prose section, use the path and heading: `docs/auth/L2-auth-flow#token-issuance`.
+`Ref` points at the precise spec claim being diverged from. When the claim is an [assertion](files/L2-files-assertions.md#assertion-ids), use its qualified ID: `docs/auth/L1-auth#token-fields`. When it is a prose section, use the path and the section's anchor: `docs/auth/L2-auth-flow#token-issuance`.
 
 ## 4. Staleness integration {#staleness-integration}
 

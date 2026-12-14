@@ -4,8 +4,9 @@ summary: "File naming, domain structure, navigation, configuration, path resolut
 depends:
   - docs/files/L0-files#navigation-and-context@fda384ca74f9
   - docs/files/L0-files#project-structure@d3ce6f66e269
-  - docs/files/L1-files@f25f27ad6402
-  - docs/files/L1-files-typed@3ee40063032c
+  - docs/files/L1-files#scope@5f6d181f1aff
+  - docs/files/L1-files-typed#type@ed47c892e66c
+  - docs/files/L1-files-typed#lifecycle@7bffea9369fb
 dependents:
   - docs/files/L3-files-hashing
   - docs/L0-tooling
@@ -175,7 +176,7 @@ Sizes are reported in approximate tokens (bytes ÷ 4), so an agent can budget co
 
 ### 2.3. Root index file {#root-index-file}
 
-A **root index file** (configured as `root` in `special.conf.toml`, default: `README`) serves as the entry point, effectively an `L-1` scope. Its body introduces the project and links its domains for human readers. Nothing depends on it, and [file discovery](#file-naming) goes through `paths`, not through the root.
+A **root index file** (configured as `root` in `special.conf.toml`, default: `README`) serves as the entry point, effectively an `L-1` scope. Its body introduces the project and links its domains for human readers. Nothing depends on it, and [file discovery](#path-resolution) goes through `paths`, not through the root.
 
 ```yaml
 # README.md
@@ -238,8 +239,8 @@ project/
 
 `seen` values in `depends` are content hashes. Every implementation must compute the same hash for the same content, so the procedure is fixed:
 
-1. **Select the target text.** For a file-level dependency, the file's body: everything after the closing frontmatter delimiter. For a section, the heading line that carries the anchor, through the line before the next heading of the same or a higher level, or the end of the file. For an assertion ID, that assertion's table row. Lines inside fenced code blocks (CommonMark fences) are never headings or assertion rows.
-2. **Normalize.** Convert CRLF and CR line endings to LF, strip trailing spaces and tabs from every line, collapse runs of blank lines into one, drop leading and trailing blank lines, and end the text with a single LF.
+1. **Select the target text.** First convert CRLF and CR line endings to LF. For a file-level dependency, the target is the file's body: everything after the closing frontmatter delimiter. For a section, the heading line that carries the anchor, through the line before the next heading of the same or a higher level, or the end of the file. For an assertion ID, that assertion's table row. Headings are ATX headings (one to six `#` after at most three spaces of indentation); an anchor is `{#id}` at the end of the heading line, spaces inside the braces allowed, and IDs use letters, digits, `-`, and `_`. An assertion row is a table row whose first cell is the ID and whose second cell is `MUST`, `SHOULD`, or `MAY`. Lines inside fenced code blocks (CommonMark fences) are never headings or assertion rows, and an ID that matches more than one heading or row has no hash.
+2. **Normalize.** Strip trailing spaces and tabs from every line, collapse runs of blank lines into one, drop leading and trailing blank lines, and end the text with a single LF.
 3. **Hash.** Take the SHA-256 of the normalized text's UTF-8 bytes. `seen` holds its first 12 lowercase hex digits.
 
 Frontmatter is never hashed. That is what keeps reviews from cascading: updating `seen`, rewording a `summary`, or changing a typed document's `status` leaves the file's hash unchanged, so none of its dependents go stale. Normalization keeps whitespace-only edits from triggering reviews. Every other change counts, including a reworded heading.

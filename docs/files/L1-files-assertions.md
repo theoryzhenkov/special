@@ -55,8 +55,6 @@ Assertions apply at all spec levels where testable claims exist (L1–L3). The s
 - **L2 (Structure & Flows)**: Interaction rules, sequence constraints, data flow properties. These assertions describe how components cooperate and map naturally to integration tests.
 - **L3 (Implementation)**: Edge cases, performance bounds, error handling behavior. Narrow and specific, often numerous. These map to unit tests.
 
-L0 specs are too abstract for testable assertions. If an L0 claim is precise enough to test, it belongs in an L1.
-
 ## 4. Why this matters for agents {#why-this-matters-for-agents}
 
 An agent reading a spec can extract assertions and use them as acceptance criteria. The workflow becomes: read spec, write tests for assertions (TDD red), implement until tests pass (green), refactor. The agent doesn't need a human to tell it "what done looks like" — the assertions define it.

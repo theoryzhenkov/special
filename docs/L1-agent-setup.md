@@ -2,7 +2,7 @@
 scope: L1
 summary: "How to give AI agents the SPECial card, and where the full reference lives"
 depends:
-  - docs/L3-agent-reference@71cd05f02509
+  - docs/L3-agent-reference@5262dd1d9844
 ---
 
 # Agent setup
@@ -14,8 +14,9 @@ SPECial ships two files for AI agents. The **card** (`special.md`, about 550 tok
 Install the card where your agent loads its instructions, and point it at the reference:
 
 ```bash
-# Claude Code
+# Claude Code: download the card, then import it from CLAUDE.md so every session loads it
 curl -o .claude/docs/SPECial.md https://theoryzhenkov.github.io/SPECial/special.md
+echo '@.claude/docs/SPECial.md' >> CLAUDE.md
 ```
 
 The card links the reference by URL, so an agent with web access fetches it when needed. For offline agents, download it next to the card without adding it to the always-loaded instructions:

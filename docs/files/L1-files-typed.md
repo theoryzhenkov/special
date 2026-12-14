@@ -2,7 +2,8 @@
 scope: L1
 summary: "Typed and ephemeral documents — lifecycle, type, status, and their edge rules"
 depends:
-  - docs/files/L1-files@f25f27ad6402
+  - docs/files/L1-files#depends@3401ae0b2485
+  - docs/files/L1-files#dependents@f39a60e5fdcf
 context:
   - docs/files/L2-files#type-lifecycle-encoding
 dependents:
@@ -22,7 +23,7 @@ Most SPECial files are permanent documentation. Some exist for a bounded period 
 | no-permanent-on-ephemeral | MUST   | A permanent file never depends on an ephemeral file.                                         |
 | type-default-lifecycle    | MAY    | A type's default lifecycle applies unless overridden by an explicit `lifecycle` field.       |
 | satisfies-ids-exist       | MUST   | Every `satisfies` entry names an existing assertion.                                         |
-| satisfies-covered-on-done | SHOULD | Every `satisfies` assertion has a passing linked test before the document reaches a terminal status. |
+| satisfies-covered-on-done | SHOULD | Every `satisfies` assertion has a passing linked test before a `PLAN` reaches `done` or an `ISSUE` reaches `resolved`. |
 
 ## 1. Lifecycle {#lifecycle}
 
@@ -78,7 +79,7 @@ The value set is open; recommended values are conventional per type:
 | `ISSUE`     | `open` → `resolved` \| `wont-fix`                             |
 | `DEVIATION` | _(no `status`; the register's `disposition` column covers it)_ |
 
-Status lives in frontmatter, which [content hashes](L2-files.md#content-hashes) exclude, so a status change does not make dependents stale. When an ephemeral document reaches a terminal status (`done`, `resolved`, `superseded`, `abandoned`), it is a candidate for deletion under its [ephemeral lifecycle](#lifecycle).
+Status lives in frontmatter, which [content hashes](L2-files.md#content-hashes) exclude, so a status change does not make dependents stale. When an ephemeral document reaches a terminal status (`done`, `abandoned`, `resolved`, `wont-fix`, `superseded`), it is a candidate for deletion under its [ephemeral lifecycle](#lifecycle).
 
 ## 4. Satisfies {#satisfies}
 
