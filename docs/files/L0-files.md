@@ -29,7 +29,7 @@ SPECial makes drift *derivable* rather than asserted. Each file carries a small 
 
 ## 3. Navigation and context {#navigation-and-context}
 
-SPECial is built for agents and humans managing a context budget. Files declare a one-line `summary` and a dependency graph, so a reader can orient from the root index, read summaries to pick relevant domains, and load full bodies only when needed. Scope levels (L0–L3) gate depth: read the level that matches the task.
+SPECial is built for agents and humans managing a context budget. Files declare a one-line `summary` and a dependency graph, so a reader can orient from the root index, query summaries to pick relevant domains, and load full bodies only when needed. Scope levels (L0–L3) gate depth: read the level that matches the task.
 
 ## 4. Project structure {#project-structure}
 

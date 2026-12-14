@@ -2,7 +2,7 @@
 scope: L2
 summary: "File naming, domain structure, navigation, configuration, path resolution"
 depends:
-  - docs/files/L0-files@a5c64520db85
+  - docs/files/L0-files@3098ee021a05
   - docs/files/L1-files@931afda30d69
   - docs/files/L1-files-typed@bcb9a4381468
 dependents:
@@ -137,13 +137,29 @@ SPECial uses `summary` and the dependency graph for incremental navigation — b
 
 ### 2.1. Summary {#summary}
 
-Each file's `summary` is the authoritative one-line description of its contents. An agent encountering a file path in a `dependents` list can read just the frontmatter of the referenced file to get its summary and scope, then decide whether to load the full body.
+Each file's `summary` is the authoritative one-line description of its contents. An agent that meets a path in a `depends`, `context`, or `dependents` list reads that file's summary and scope to decide whether to load its body.
 
-By convention, SPECial files may list their dependents' summaries in the file body. This avoids fetching all dependents' frontmatter to learn their approximate contents.
+### 2.2. Queries {#queries}
 
-### 2.2. Root index file {#root-index-file}
+The frontmatter of every file, taken together, is the project's index. SPECial keeps no second copy of it: no committed manifest, and no dependents' summaries copied into a parent's body. A copy runs against the direction of `depends`, so it drifts without ever being flagged, and a project-wide listing grows until reading it costs what the scope levels were meant to save.
 
-A **root index file** (configured as `root` in `special.conf.toml`, default: `README`) serves as the entry point, effectively an `L-1` scope. It may or may not list `L0` files as dependents — [file discovery](#file-naming) does not depend on it.
+Tooling answers a fixed set of queries over the frontmatter instead, computed when asked and narrowed by directory (domain), scope, or type:
+
+| Query                | Returns                                                                                   |
+| -------------------- | ----------------------------------------------------------------------------------------- |
+| Summaries            | Path, scope, type, status, summary, and approximate size of each matching file             |
+| Frontmatter          | One file's frontmatter without its body                                                    |
+| Section              | One section, by anchor, without the rest of the file                                       |
+| Reverse dependencies | Files whose `depends` name a target, computed from `depends` rather than `dependents`      |
+| Reading set          | A file's `depends` and `context` targets: what to load before working on it                |
+| Stale                | Stale `depends` entries and the targets that changed                                       |
+| Assertions           | Assertion IDs and severities, with coverage                                                |
+
+Sizes are reported in approximate tokens (bytes ÷ 4), so an agent can budget context before it reads. Until a CLI exists, the agent reference documents shell one-liners for the queries that don't need a graph walk. A generated listing is acceptable only as a fallback for agents without shell access: produced on demand, kept out of version control, and never treated as part of the specification.
+
+### 2.3. Root index file {#root-index-file}
+
+A **root index file** (configured as `root` in `special.conf.toml`, default: `README`) serves as the entry point, effectively an `L-1` scope. Its body introduces the project and links its domains for human readers. Nothing depends on it, and [file discovery](#file-naming) goes through `paths`, not through the root.
 
 ```yaml
 # README.md
@@ -220,6 +236,7 @@ Twelve hex digits (48 bits) make an accidental collision between two versions of
 | domain-derived     | MUST | A file's domain is derived from its path; it has no frontmatter field.             |
 | domain-not-segment | MUST | Domain is not a `naming_order` segment.                                            |
 | paths-relative     | MUST | All spec paths are resolved relative to the project root, without the `.md` extension. |
+| no-index-copies    | SHOULD | Summaries are not copied into other files' bodies or into a committed listing; tooling queries the frontmatter instead. |
 | hash-body-only     | MUST | File-level hashes cover the body only; frontmatter is never hashed.                |
 | section-extent     | MUST | A section's hashed text runs from its anchored heading to the next heading of the same or higher level, ignoring fenced code. |
 | hash-normalization | MUST | Line endings, trailing whitespace, and blank-line runs are normalized before hashing. |

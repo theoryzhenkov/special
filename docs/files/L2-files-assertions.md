@@ -2,7 +2,7 @@
 scope: L2
 summary: "Assertion table format, test and code linking, coverage, staleness integration"
 depends:
-  - docs/files/L0-files@a5c64520db85
+  - docs/files/L0-files@3098ee021a05
   - docs/files/L1-files-assertions@0ec50e05218b
   - path: docs/files/L1-files
     section: depends

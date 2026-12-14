@@ -2,7 +2,7 @@
 scope: L1
 summary: "Typed and ephemeral documents — lifecycle, type, status, and their edge rules"
 depends:
-  - docs/files/L0-files@a5c64520db85
+  - docs/files/L0-files@3098ee021a05
   - docs/files/L1-files@931afda30d69
 context:
   - docs/files/L2-files#type-lifecycle-encoding

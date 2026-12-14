@@ -1,11 +1,11 @@
 ---
 scope: L0
-summary: "SPECial CLI overview"
+summary: "What the SPECial CLI is for: the checks and queries that are impractical by hand"
 depends:
-  - docs/files/L0-files@a5c64520db85
+  - docs/files/L0-files@3098ee021a05
   - docs/files/L1-files@931afda30d69
   - docs/files/L1-files-typed@bcb9a4381468
-  - docs/files/L2-files@9ee13cd291ab
+  - docs/files/L2-files@928004d5bdd2
   - docs/files/L1-files-assertions@0ec50e05218b
   - docs/files/L2-files-assertions@d6ef6eb2c395
 dependents:
@@ -14,9 +14,10 @@ dependents:
 
 # Tooling
 
-SPECial CLI exists to automate the parts that are tedious or error-prone to do by hand:
+Since SPECial 0.2, part of the standard is impractical without tooling: nobody normalizes and hashes a section by hand to fill in `seen`. The SPECial CLI does that work, along with every check that would otherwise depend on a reader's discipline:
 
-- Validating frontmatter against the schema
+- Answering the [navigation queries](files/L2-files.md#queries) (summaries, frontmatter, sections, reverse dependencies, reading sets) so agents load only what a task needs
+- Validating frontmatter against the schema, and reporting dangling references to files, anchors, and assertion IDs
 - Detecting stale files by comparing `seen` hashes with current [content hashes](files/L2-files.md#content-hashes), and updating `seen` after a review
 - Keeping the dependency graph consistent (matching `depends` / `dependents` edges)
 - Reporting [assertion coverage](files/L1-files-assertions.md) — the [realization](files/L1-files-assertions.md#realization) signal
@@ -25,4 +26,4 @@ SPECial CLI exists to automate the parts that are tedious or error-prone to do b
 - Reporting code under a spec's [`code`](files/L1-files.md#code) globs that changed after the spec last did
 
 !!! note
-CLI is not implemented: this document is a stub for a future CLI L0.
+    The CLI is not implemented yet. Its design will be specified in this domain.
