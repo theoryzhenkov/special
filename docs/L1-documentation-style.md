@@ -4,6 +4,8 @@ summary: "Body rules that let agents read less: abstract first, contract first, 
 depends:
   - docs/L0-documentation-style@8f55a45a2b8a
   - docs/files/L1-files#scope@5f6d181f1aff
+dependents:
+  - docs/L3-agent-reference
 context:
   - docs/files/L2-files#queries
 ---

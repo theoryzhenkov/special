@@ -1,36 +1,35 @@
 ---
 scope: L1
-summary: "How to install the SPECial agent reference for AI agents"
+summary: "How to give AI agents the SPECial card, and where the full reference lives"
 depends:
-  - docs/L3-agent-reference@886c0e6786a6
+  - docs/L3-agent-reference@71cd05f02509
 ---
 
-# Agent Setup
+# Agent setup
 
-SPECial provides a downloadable reference file that gives AI agents the context they need to work with SPECial-documented projects.
+SPECial ships two files for AI agents. The **card** (`special.md`, about 550 tokens) is meant to be loaded in every session: it holds the rules an agent needs for everyday work. The **reference** (`special-reference.md`, about 2,800 tokens) holds task recipes, shell queries, and a summary of each part of the standard; agents fetch it, or the one section they need, only when the card is not enough.
 
 ## Install {#install}
 
-Download `special.md` and place it in your agent's documentation directory:
+Install the card where your agent loads its instructions, and point it at the reference:
 
 ```bash
 # Claude Code
 curl -o .claude/docs/SPECial.md https://theoryzhenkov.github.io/SPECial/special.md
-
-# Or manually download and place at .claude/docs/SPECial.md
 ```
 
-Once installed, the agent can navigate SPECial frontmatter, follow the dependency graph, respect staleness rules, and work with assertion tables.
+The card links the reference by URL, so an agent with web access fetches it when needed. For offline agents, download it next to the card without adding it to the always-loaded instructions:
 
-## What the reference covers {#reference-contents}
+```bash
+curl -o .claude/docs/SPECial-reference.md https://theoryzhenkov.github.io/SPECial/special-reference.md
+```
 
-- Project orientation (`special.conf.toml`, root file, paths)
-- Frontmatter schema and all fields
-- Scope levels (root, L0--L3) and when to read each
-- Staleness detection (`seen` hashes)
-- Assertions (tables, test linking, coverage workflow)
-- Guidance for modifying SPECial files and spec-covered code
+## What each file covers {#reference-contents}
+
+The card covers orientation, the frontmatter fields, the staleness rule and how to resolve it, the rules for editing specs, assertions as acceptance criteria, and what to do when code and spec disagree.
+
+The reference adds task recipes (orienting, fixing a bug, changing a contract, implementing a plan), shell queries that work without the SPECial CLI, including a content-hash function, and a section per part of the standard with links to the complete text.
 
 ## Keeping it up to date {#keeping-it-up-to-date}
 
-The reference tracks the current version of the SPECial standard. Re-download it when SPECial releases updates.
+Both files track the current SPECial version, named in their titles. Re-download them when a project moves to a new version.
