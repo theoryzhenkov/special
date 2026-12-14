@@ -5,8 +5,8 @@ modified: 2026-06-27
 reviewed: 2026-06-27
 depends:
   - path: docs/index
-  - path: docs/files/L1-files
-    section: "1.1.6. Type"
+  - path: docs/files/L1-files-typed
+    section: "2. Type"
   - path: docs/files/L1-files-assertions
     section: "5. Realization"
   - path: docs/files/L2-files-assertions
@@ -35,9 +35,9 @@ A deviation is the case where the code is *deliberately* not what the spec says,
 
 ## 2. The DEVIATION type
 
-A deviation register is a SPECial file with `type: DEVIATION`. Unlike other recommended types, `DEVIATION` defaults to the `permanent` [lifecycle](files/L1-files.md#115-lifecycle) — a deviation is a durable fact about the system, not temporary work. A register is therefore a living document: it grows as new divergences are accepted and shrinks as old ones are reconciled back into the spec.
+A deviation register is a SPECial file with `type: DEVIATION`. Unlike other recommended types, `DEVIATION` defaults to the `permanent` [lifecycle](files/L1-files-typed.md#1-lifecycle) — a deviation is a durable fact about the system, not temporary work. A register is therefore a living document: it grows as new divergences are accepted and shrinks as old ones are reconciled back into the spec.
 
-A `DEVIATION` file carries no [`status`](files/L1-files.md#117-status) field. The per-entry `disposition` column (below) serves the same purpose at the row level.
+A `DEVIATION` file carries no [`status`](files/L1-files-typed.md#3-status) field. The per-entry `disposition` column (below) serves the same purpose at the row level.
 
 ## 3. Deviation tables
 

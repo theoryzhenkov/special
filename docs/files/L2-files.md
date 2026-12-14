@@ -7,6 +7,7 @@ depends:
   - path: docs/index
   - path: docs/files/L0-files
   - path: docs/files/L1-files
+  - path: docs/files/L1-files-typed
 dependents:
   - docs/L0-tooling
   - docs/L3-agent-reference
@@ -18,7 +19,7 @@ This document covers how SPECial files are named, grouped into domains, navigate
 
 ## 1. File naming
 
-SPECial files encode metadata in two places: **frontmatter** (source of truth) and the **file path** (discoverability aid). The file path can encode scope, [type](L1-files.md#116-type), [lifecycle](L1-files.md#115-lifecycle), and [domain](#13-domain-and-subdomain) using filename prefixes or directory segments interchangeably.
+SPECial files encode metadata in two places: **frontmatter** (source of truth) and the **file path** (discoverability aid). The file path can encode scope, [type](L1-files-typed.md#2-type), [lifecycle](L1-files-typed.md#1-lifecycle), and [domain](#13-domain-and-subdomain) using filename prefixes or directory segments interchangeably.
 
 ### 1.1. Scope prefix
 
@@ -77,7 +78,7 @@ docs/security/PLAN-L1-auth-refactor.md       # same, prefix style
 
 A *domain* is a cohesive area of a system — auth, payments, notifications. A *subdomain* is a finer subdivision, such as `oidc` or `sessions` within `auth`. Domains are an **optional** organizational layer: a small project may keep files flat; a larger one groups files into domain directories.
 
-Unlike [type](L1-files.md#116-type) and [lifecycle](L1-files.md#115-lifecycle), domain has **no frontmatter field**. It is derived from the file path, following the same derive-over-assert principle as [realization](L1-files-assertions.md#5-realization): the path is the single source of truth, so domain cannot drift from it.
+Unlike [type](L1-files-typed.md#2-type) and [lifecycle](L1-files-typed.md#1-lifecycle), domain has **no frontmatter field**. It is derived from the file path, following the same derive-over-assert principle as [realization](L1-files-assertions.md#5-realization): the path is the single source of truth, so domain cannot drift from it.
 
 Domain and subdomain are materialized as directories under a [`paths`](#4-path-resolution) entry, and may optionally be mirrored in the filename for flat-list self-description. The forms are interchangeable, like type and lifecycle encoding:
 

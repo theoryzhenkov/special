@@ -1,23 +1,23 @@
 ---
 scope: L1
 summary: "Frontmatter schema and staleness contracts"
-modified: 2026-06-27
-reviewed: 2026-06-27
+modified: 2026-12-14
+reviewed: 2026-12-14
 depends:
   - path: docs/index
   - path: docs/files/L0-files
 dependents:
+  - docs/files/L1-files-typed
   - docs/files/L1-files-assertions
   - docs/files/L2-files
   - docs/files/L2-files-assertions
   - docs/L0-tooling
-  - docs/L0-divergence
   - docs/L3-agent-reference
 ---
 
 # File contracts
 
-This document defines the frontmatter schema and the staleness invariants that govern SPECial files. Motivation is in [L0-files](L0-files.md); file naming, domain structure, and configuration are in [L2-files](L2-files.md).
+This document defines the frontmatter schema and the staleness invariants that govern SPECial files. Typed and ephemeral documents (lifecycle, type, status) are covered in [L1-files-typed](L1-files-typed.md). Motivation is in [L0-files](L0-files.md); file naming, domain structure, and configuration are in [L2-files](L2-files.md).
 
 ## 1. Frontmatter
 
@@ -46,9 +46,9 @@ dependents:
 | `summary`    | `string`   | yes      | One-line description, used for [navigation](L2-files.md#2-navigation).  |
 | `modified`   | `date`     | yes      | Last content change, ISO 8601.                                         |
 | `reviewed`   | `date`     | yes      | Last verified consistency timestamp, ISO 8601.                         |
-| `lifecycle`  | `enum`     | no       | `permanent` (default) or `ephemeral`. See [Lifecycle](#115-lifecycle). |
-| `type`       | `string`   | no       | Document type. Also expressed in file name. See [Type](#116-type).     |
-| `status`     | `string`   | no       | Lifecycle status of a typed doc. See [Status](#117-status).           |
+| `lifecycle`  | `enum`     | no       | `permanent` (default) or `ephemeral`. See [Lifecycle](L1-files-typed.md#1-lifecycle). |
+| `type`       | `string`   | no       | Document type. Also expressed in file name. See [Type](L1-files-typed.md#2-type).     |
+| `status`     | `string`   | no       | Lifecycle status of a typed doc. See [Status](L1-files-typed.md#3-status).           |
 | `depends`    | `object[]` | no       | This file can become stale after changes to these files.               |
 | `dependents` | `object[]` | no       | These files can become stale after changes to this file.               |
 
@@ -106,62 +106,6 @@ These two fields track documentation staleness and drift.
 
 The staleness rule: if Y depends on X, and `Y.reviewed < X.modified`, then Y is **potentially stale**. This requires verification. If Y is still consistent, bump `Y.reviewed`. If edits are required, bump both `Y.modified` and `Y.reviewed` — the modified change then propagates outward through Y's own dependents, and the process repeats until the entire dependency graph is consistent.
 
-#### 1.1.5. Lifecycle
-
-`lifecycle` distinguishes permanent documentation from temporary specifications that exist for a bounded period — feature plans, implementation designs, branch-scoped work.
-
-| Value       | Meaning                                                                                                             |
-| ----------- | ------------------------------------------------------------------------------------------------------------------- |
-| `permanent` | Default. Omitting the field is equivalent to `permanent`. Part of the long-lived documentation.                     |
-| `ephemeral` | Temporary specification. Expected to be deleted when the work it supports is complete (e.g. after a branch merges). |
-
-Some [document types](#116-type) default to `ephemeral`. An explicit `lifecycle` value in frontmatter always takes precedence over the type-implied default.
-
-Lifecycle can also be encoded in [file naming](L2-files.md#1-file-naming) via the `EPH` prefix or `eph/` directory segment. Frontmatter is the source of truth.
-
-Ephemeral files follow the same frontmatter schema as permanent files. The differences are in how they participate in the dependency graph:
-
-- **Ephemeral → permanent `depends`: one-way.** An ephemeral file may `depends` on permanent files. The permanent files do **not** add matching `dependents` entries. Since `dependents` carries [no semantic weight](#113-dependents), this does not affect staleness detection.
-- **Permanent → ephemeral `depends`: forbidden.** A permanent file must never `depends` on an ephemeral file. This ensures deleting ephemeral files never creates dangling references in permanent documentation.
-- **Ephemeral → ephemeral: normal rules.** Ephemeral files that form their own subgraph (e.g. a plan with a detailed design underneath) use standard bidirectional `depends`/`dependents` edges. They share a lifecycle and are deleted together.
-
-Staleness tracking works normally for ephemeral files: if a permanent dependency is modified, the ephemeral file is flagged stale. The difference is that staleness never propagates _from_ an ephemeral file into permanent files, because no permanent file depends on it.
-
-#### 1.1.6. Type
-
-`type` classifies the purpose of a document. Standard documentation files omit the field.
-
-The type set is open — any uppercase string is valid. The following types are recommended:
-
-| Type     | Purpose                                          | Default lifecycle |
-| -------- | ------------------------------------------------ | ----------------- |
-| _(none)_ | Standard documentation                           | `permanent`       |
-| `PLAN`   | Implementation plans, feature designs            | `ephemeral`       |
-| `ISSUE`  | Tracked problems, bugs, improvement requests     | `ephemeral`       |
-| `RFC`    | Requests for comment, proposals under discussion | `ephemeral`       |
-| `DEVIATION` | Recorded divergences between spec and implementation | `permanent`   |
-
-When a type has a default lifecycle, that default applies unless overridden by an explicit `lifecycle` field. Custom types default to `permanent`.
-
-`DEVIATION` is the one recommended type that defaults to `permanent` — a deviation is a durable fact about the system, not temporary work. Deviation registers are covered in [Divergence](../L0-divergence.md).
-
-Type can also be encoded in [file naming](L2-files.md#12-type-and-lifecycle-encoding) via a filename prefix or directory segment. Frontmatter is the source of truth.
-
-#### 1.1.7. Status
-
-`status` records where a typed document sits in its own lifecycle — distinct from [`lifecycle`](#115-lifecycle) (how long the document lives) and from [realization](L1-files-assertions.md#5-realization) (whether code matches the spec). It applies to typed documents whose purpose implies a life cycle: plans, issues, RFCs. Permanent, un-typed specifications carry no `status` — their state is [realization](L1-files-assertions.md#5-realization), derived from assertions.
-
-The value set is open; recommended values are conventional per type:
-
-| Type        | Recommended status values                                      |
-| ----------- | -------------------------------------------------------------- |
-| `PLAN`      | `draft` → `accepted` → `in-progress` → `done` \| `abandoned`  |
-| `RFC`       | `draft` → `accepted` → `superseded`                           |
-| `ISSUE`     | `open` → `resolved` \| `wont-fix`                             |
-| `DEVIATION` | _(no `status`; the register's `disposition` column covers it)_ |
-
-A status change is a content change: bump `modified`, and staleness propagates to dependents normally. When an ephemeral document reaches a terminal status (`done`, `resolved`, `superseded`, `abandoned`), it is a candidate for deletion under its [ephemeral lifecycle](#115-lifecycle).
-
 ## 2. Assertions
 
 | ID                          | Sev.   | Assertion                                                                                    |
@@ -170,5 +114,3 @@ A status change is a content change: bump `modified`, and staleness propagates t
 | staleness-rule              | MUST   | If Y depends on X and `Y.reviewed < X.modified`, Y is potentially stale.                     |
 | depends-source-of-truth     | MUST   | `depends` is the source of truth for staleness; `dependents` is a navigation aid only.      |
 | edge-symmetry               | SHOULD | Every `depends` edge has a matching `dependents` edge and vice versa.                       |
-| no-permanent-on-ephemeral   | MUST   | A permanent file never depends on an ephemeral file.                                         |
-| type-default-lifecycle      | MAY    | A type's default lifecycle applies unless overridden by an explicit `lifecycle` field.       |

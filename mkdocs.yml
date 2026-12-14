@@ -45,6 +45,7 @@ nav:
   - Home: index.md
   - Files: files/L0-files.md
   - File Contracts: files/L1-files.md
+  - Typed Documents: files/L1-files-typed.md
   - File Structure: files/L2-files.md
   - Assertions: files/L1-files-assertions.md
   - Assertion Format: files/L2-files-assertions.md

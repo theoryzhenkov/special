@@ -7,6 +7,7 @@ depends:
   - path: docs/index
 dependents:
   - docs/files/L1-files
+  - docs/files/L1-files-typed
   - docs/files/L2-files
   - docs/files/L1-files-assertions
   - docs/files/L2-files-assertions

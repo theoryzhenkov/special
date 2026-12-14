@@ -1,0 +1,82 @@
+---
+scope: L1
+summary: "Typed and ephemeral documents — lifecycle, type, status, and their edge rules"
+modified: 2026-12-14
+reviewed: 2026-12-14
+depends:
+  - path: docs/index
+  - path: docs/files/L0-files
+  - path: docs/files/L1-files
+dependents:
+  - docs/files/L2-files
+  - docs/L0-tooling
+  - docs/L0-divergence
+  - docs/L3-agent-reference
+---
+
+# Typed documents
+
+Most SPECial files are permanent documentation. Some exist for a bounded period or serve a specific purpose — plans, issues, RFCs, deviation registers. This document defines the frontmatter fields that classify them and the rules that keep their lifecycle from damaging permanent documentation. The core schema is in [L1-files](L1-files.md).
+
+## 1. Lifecycle
+
+`lifecycle` distinguishes permanent documentation from temporary specifications that exist for a bounded period — feature plans, implementation designs, branch-scoped work.
+
+| Value       | Meaning                                                                                                             |
+| ----------- | ------------------------------------------------------------------------------------------------------------------- |
+| `permanent` | Default. Omitting the field is equivalent to `permanent`. Part of the long-lived documentation.                     |
+| `ephemeral` | Temporary specification. Expected to be deleted when the work it supports is complete (e.g. after a branch merges). |
+
+Some [document types](#2-type) default to `ephemeral`. An explicit `lifecycle` value in frontmatter always takes precedence over the type-implied default.
+
+Lifecycle can also be encoded in [file naming](L2-files.md#1-file-naming) via the `EPH` prefix or `eph/` directory segment. Frontmatter is the source of truth.
+
+Ephemeral files follow the same frontmatter schema as permanent files. The differences are in how they participate in the dependency graph:
+
+- **Ephemeral → permanent `depends`: one-way.** An ephemeral file may `depends` on permanent files. The permanent files do **not** add matching `dependents` entries. Since `dependents` carries [no semantic weight](L1-files.md#113-dependents), this does not affect staleness detection.
+- **Permanent → ephemeral `depends`: forbidden.** A permanent file must never `depends` on an ephemeral file. This ensures deleting ephemeral files never creates dangling references in permanent documentation.
+- **Ephemeral → ephemeral: normal rules.** Ephemeral files that form their own subgraph (e.g. a plan with a detailed design underneath) use standard bidirectional `depends`/`dependents` edges. They share a lifecycle and are deleted together.
+
+Staleness tracking works normally for ephemeral files: if a permanent dependency is modified, the ephemeral file is flagged stale. The difference is that staleness never propagates _from_ an ephemeral file into permanent files, because no permanent file depends on it.
+
+## 2. Type
+
+`type` classifies the purpose of a document. Standard documentation files omit the field.
+
+The type set is open — any uppercase string is valid. The following types are recommended:
+
+| Type     | Purpose                                          | Default lifecycle |
+| -------- | ------------------------------------------------ | ----------------- |
+| _(none)_ | Standard documentation                           | `permanent`       |
+| `PLAN`   | Implementation plans, feature designs            | `ephemeral`       |
+| `ISSUE`  | Tracked problems, bugs, improvement requests     | `ephemeral`       |
+| `RFC`    | Requests for comment, proposals under discussion | `ephemeral`       |
+| `DEVIATION` | Recorded divergences between spec and implementation | `permanent`   |
+
+When a type has a default lifecycle, that default applies unless overridden by an explicit `lifecycle` field. Custom types default to `permanent`.
+
+`DEVIATION` is the one recommended type that defaults to `permanent` — a deviation is a durable fact about the system, not temporary work. Deviation registers are covered in [Divergence](../L0-divergence.md).
+
+Type can also be encoded in [file naming](L2-files.md#12-type-and-lifecycle-encoding) via a filename prefix or directory segment. Frontmatter is the source of truth.
+
+## 3. Status
+
+`status` records where a typed document sits in its own lifecycle — distinct from [`lifecycle`](#1-lifecycle) (how long the document lives) and from [realization](L1-files-assertions.md#5-realization) (whether code matches the spec). It applies to typed documents whose purpose implies a life cycle: plans, issues, RFCs. Permanent, un-typed specifications carry no `status` — their state is [realization](L1-files-assertions.md#5-realization), derived from assertions.
+
+The value set is open; recommended values are conventional per type:
+
+| Type        | Recommended status values                                      |
+| ----------- | -------------------------------------------------------------- |
+| `PLAN`      | `draft` → `accepted` → `in-progress` → `done` \| `abandoned`  |
+| `RFC`       | `draft` → `accepted` → `superseded`                           |
+| `ISSUE`     | `open` → `resolved` \| `wont-fix`                             |
+| `DEVIATION` | _(no `status`; the register's `disposition` column covers it)_ |
+
+A status change is a content change: bump `modified`, and staleness propagates to dependents normally. When an ephemeral document reaches a terminal status (`done`, `resolved`, `superseded`, `abandoned`), it is a candidate for deletion under its [ephemeral lifecycle](#1-lifecycle).
+
+## 4. Assertions
+
+| ID                        | Sev. | Assertion                                                                              |
+| ------------------------- | ---- | -------------------------------------------------------------------------------------- |
+| no-permanent-on-ephemeral   | MUST   | A permanent file never depends on an ephemeral file.                                         |
+| type-default-lifecycle      | MAY    | A type's default lifecycle applies unless overridden by an explicit `lifecycle` field.       |

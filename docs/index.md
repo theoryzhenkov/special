@@ -6,6 +6,7 @@ reviewed: 2026-06-27
 dependents:
   - docs/files/L0-files
   - docs/files/L1-files
+  - docs/files/L1-files-typed
   - docs/files/L2-files
   - docs/files/L1-files-assertions
   - docs/files/L2-files-assertions
