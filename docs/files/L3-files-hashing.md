@@ -2,7 +2,7 @@
 scope: L3
 summary: "Reference implementation, edge cases, and test vectors for SPECial content hashes"
 depends:
-  - docs/files/L2-files#content-hashes@3582a957be67
+  - docs/files/L2-files#content-hashes@3dd484da0c0c
 ---
 
 # Content hashing
@@ -32,7 +32,7 @@ def split_frontmatter(text):
 
 
 def normalize(text):
-    lines = [l.rstrip() for l in text.replace("\r\n", "\n").replace("\r", "\n").split("\n")]
+    lines = [l.rstrip(" \t") for l in text.replace("\r\n", "\n").replace("\r", "\n").split("\n")]
     out = []
     for l in lines:
         if l == "" and (not out or out[-1] == ""):
@@ -111,6 +111,7 @@ user_id, expiry
 | ---------------- | ---- | ------------------------------------------------------------------------------------------------------ |
 | vector-empty     | MUST | An empty body hashes to `01ba4719c80b`.                                                                |
 | vector-normalize | MUST | `"a\nb"` and `"a\r\nb  \n\n\n"` both hash to `911169ddaaf1`.                                           |
+| vector-tabs      | MUST | `"a\t \nb"` hashes to `911169ddaaf1`, like `"a\nb"`; a trailing no-break space is kept, so `"a\u00a0\nb"` hashes to `fc35aeda82cb`. |
 | vector-section   | MUST | In the sample, `#tokens` hashes to `fdcf94805adc`: the fenced `##` line does not end it, and `### 1.1. Fields` belongs to it. |
 | vector-nested    | MUST | In the sample, `#fields` hashes to `d22e64c18700`.                                                     |
 | vector-assertion | MUST | In the sample, `#expired-reject` hashes to `e5ed9eb762bf`.                                             |

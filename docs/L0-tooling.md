@@ -7,7 +7,7 @@ depends:
   - docs/files/L1-files#staleness@ec51dcfa955f
   - docs/files/L1-files#code@29696a2ee580
   - docs/files/L2-files#queries@5f0b6902c859
-  - docs/files/L2-files#content-hashes@3582a957be67
+  - docs/files/L2-files#content-hashes@3dd484da0c0c
   - docs/files/L2-files#domain-and-subdomain@c551536003c4
   - docs/files/L1-files-assertions#realization@c3c2ba1de2c7
   - docs/files/L2-files-assertions#coverage-reporting@219226c38a67

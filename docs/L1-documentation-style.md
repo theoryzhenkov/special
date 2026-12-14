@@ -22,11 +22,11 @@ Scope levels decide how deep an agent reads across files; these rules do the sam
 | split-over-budget | SHOULD | A file over budget is split by subdomain or concern rather than stripped of rationale.          |
 | no-history        | SHOULD | Spec bodies state current rules; change history lives in version control and the changelog.     |
 
-## 1. Abstract first {#abstract-first}
+## 1. Abstract first {#abstracts}
 
 An agent deciding whether to read a file has its `summary` and then whatever it reads first. Make that count: open with an abstract of up to four sentences naming what the file defines and where neighbouring topics live. Reading the first lines of each candidate then costs a fraction of loading the bodies.
 
-## 2. Contract first {#contract-first}
+## 2. Contract first {#contracts}
 
 In L1–L3 files the assertions are the contract and the prose is the reasoning behind it, so the contract goes where a reader meets it first. A file with one cohesive contract keeps a single table directly after the abstract. A file with per-section tables opens each section with one paragraph, then its table. An agent that only needs the rules can stop at the table.
 

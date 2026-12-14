@@ -27,7 +27,7 @@ This document covers how SPECial files are named, grouped into domains, navigate
 | no-index-copies    | SHOULD | Summaries are not copied into other files' bodies or into a committed listing; tooling queries the frontmatter instead. |
 | hash-body-only     | MUST | File-level hashes cover the body only; frontmatter is never hashed.                |
 | section-extent     | MUST | A section's hashed text runs from its anchored heading to the next heading of the same or higher level, ignoring fenced code. |
-| hash-normalization | MUST | Line endings, trailing whitespace, and blank-line runs are normalized before hashing. |
+| hash-normalization | MUST | Line endings, trailing spaces and tabs, and blank-line runs are normalized before hashing. |
 | hash-format        | MUST | `seen` is the first 12 lowercase hex digits of the SHA-256 of the normalized UTF-8 text. |
 
 ## 1. File naming {#file-naming}
@@ -236,7 +236,7 @@ project/
 `seen` values in `depends` are content hashes. Every implementation must compute the same hash for the same content, so the procedure is fixed:
 
 1. **Select the target text.** For a file-level dependency, the file's body: everything after the closing frontmatter delimiter. For a section, the heading line that carries the anchor, through the line before the next heading of the same or a higher level, or the end of the file. For an assertion ID, that assertion's table row. Lines inside fenced code blocks (CommonMark fences) are never headings or assertion rows.
-2. **Normalize.** Convert CRLF and CR line endings to LF, strip trailing whitespace from every line, collapse runs of blank lines into one, drop leading and trailing blank lines, and end the text with a single LF.
+2. **Normalize.** Convert CRLF and CR line endings to LF, strip trailing spaces and tabs from every line, collapse runs of blank lines into one, drop leading and trailing blank lines, and end the text with a single LF.
 3. **Hash.** Take the SHA-256 of the normalized text's UTF-8 bytes. `seen` holds its first 12 lowercase hex digits.
 
 Frontmatter is never hashed. That is what keeps reviews from cascading: updating `seen`, rewording a `summary`, or changing a typed document's `status` leaves the file's hash unchanged, so none of its dependents go stale. Normalization keeps whitespace-only edits from triggering reviews. Every other change counts, including a reworded heading.
