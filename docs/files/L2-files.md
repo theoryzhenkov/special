@@ -24,6 +24,7 @@ This document covers how SPECial files are named, grouped into domains, navigate
 | domain-derived     | MUST | A file's domain is derived from its path; it has no frontmatter field.             |
 | domain-not-segment | MUST | Domain is not a `naming_order` segment.                                            |
 | paths-relative     | MUST | All spec paths are resolved relative to the project root, without the `.md` extension. |
+| version-key        | SHOULD | `special.conf.toml` declares the SPECial version the project follows.             |
 | no-index-copies    | SHOULD | Summaries are not copied into other files' bodies or into a committed listing; tooling queries the frontmatter instead. |
 | hash-body-only     | MUST | File-level hashes cover the body only; frontmatter is never hashed.                |
 | section-extent     | MUST | A section's hashed text runs from its anchored heading to the next heading of the same or higher level, ignoring fenced code. |
@@ -191,6 +192,7 @@ The project root is identified by the presence of `special.conf.toml`. If no `sp
 
 ```toml
 # special.conf.toml
+version = "0.2"                            # SPECial version the project follows
 root = "README"                            # entry point file (default: "README")
 paths = ["."]                              # directories containing SPECial files (default: ["."])
 naming_order = ["lifecycle", "type", "scope"]  # segment order in file paths (default)
@@ -198,6 +200,7 @@ naming_order = ["lifecycle", "type", "scope"]  # segment order in file paths (de
 
 | Field          | Type       | Default                          | Description                                                                                                         |
 | -------------- | ---------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `version`      | `string`   | `"0.1"`                          | SPECial version the project follows. Tooling applies that version's rules; absent means 0.1, the last version with date-based staleness. |
 | `root`         | `string`   | `"README"`                       | Entry point file, without `.md` extension.                                                                          |
 | `paths`        | `string[]` | `["."]`                          | Directories to scan for SPECial files, relative to project root.                                                    |
 | `naming_order` | `string[]` | `["lifecycle", "type", "scope"]` | Order of metadata segments in file paths. Used by CLI for parsing and generating file names. See [File naming](#file-naming). |

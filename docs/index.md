@@ -7,7 +7,7 @@ summary: "SPECial standard"
 
 ## 1. Overview {#overview}
 
-SPECial is a specification standard for spec-driven development. It provides a file structure, an assertion requirement, and an operational pipeline that help human and LLM agents manage context, navigate documentation, and keep specifications consistent with code.
+SPECial is a specification standard for spec-driven development. This is version 0.2; the [changelog](https://github.com/theoryzhenkov/SPECial/blob/main/CHANGELOG.md) lists what changed and how to migrate. It provides a file structure, an assertion requirement, and an operational pipeline that help human and LLM agents manage context, navigate documentation, and keep specifications consistent with code.
 
 ## 1.1. When to use SPECial {#when-to-use-special}
 
