@@ -1,15 +1,15 @@
 ---
 scope: L2
 summary: "Assertion table format, test and code linking, coverage, staleness integration"
-modified: 2026-06-27
-reviewed: 2026-06-27
+modified: 2026-12-14
+reviewed: 2026-12-14
 depends:
   - path: docs/index
   - path: docs/files/L0-files
   - path: docs/files/L1-files-assertions
   - path: docs/files/L1-files
-    section: "1.1.2. Depends"
-    local: "4. Cross-spec assertions"
+    section: depends
+    local: cross-spec-assertions
 dependents:
   - docs/L0-tooling
   - docs/L0-divergence
@@ -20,11 +20,11 @@ dependents:
 
 This document defines the assertion table format, the test- and code-linking conventions, coverage requirements, and how assertions integrate with SPECial's staleness mechanism. The assertion *requirement* is in [L1-files-assertions](L1-files-assertions.md).
 
-## 1. Assertion tables
+## 1. Assertion tables {#assertion-tables}
 
 Assertions are declared in the spec body as Markdown tables under a heading that contains the word "Assertions". A spec file may have multiple assertion sections (e.g., one per section or per domain concept).
 
-### 1.1. Table schema
+### 1.1. Table schema {#table-schema}
 
 | Column      | Required | Description                                                      |
 | ----------- | -------- | ---------------------------------------------------------------- |
@@ -44,13 +44,15 @@ Example:
 | sig-audit       | SHOULD | Invalid signature attempts are logged for audit           |
 ```
 
-### 1.2. Assertion IDs
+### 1.2. Assertion IDs {#assertion-ids}
 
 IDs are freeform strings, unique within the spec file they belong to. Use short, descriptive, kebab-case identifiers: `token-fields`, `charge-idempotent`, `retry-backoff`.
 
 When referencing an assertion from outside its spec file, qualify it with the spec path: `docs/L1-auth#token-fields`. Within the same file, the bare ID suffices.
 
-### 1.3. Severity keywords
+Assertion IDs share a namespace with the file's [section anchors](L1-files.md#depends): `path#id` resolves to whichever one carries the ID, and the two must not collide. A heading that holds an assertion table and is referenced from elsewhere gets its own anchor, conventionally `{#assertions}`, or `{#<section>-assertions}` when a file has several.
+
+### 1.3. Severity keywords {#severity-keywords}
 
 Severity follows [RFC 2119](https://datatracker.ietf.org/doc/html/rfc2119):
 
@@ -60,11 +62,11 @@ Severity follows [RFC 2119](https://datatracker.ietf.org/doc/html/rfc2119):
 
 The Sev. column is the source of truth for severity. Assertion text is natural language and does not need to echo the RFC 2119 keyword.
 
-## 2. Test linking
+## 2. Test linking {#test-linking}
 
 Tests reference assertions they verify. SPECial defines two linking conventions; projects choose whichever fits. Both can coexist.
 
-### 2.1. Comment convention
+### 2.1. Comment convention {#comment-convention}
 
 A standardized comment in the test file links it to one or more assertions:
 
@@ -100,7 +102,7 @@ def test_expired_token_missing_fields():
     ...
 ```
 
-### 2.2. File convention
+### 2.2. File convention {#file-convention}
 
 Test file paths mirror spec paths. Each assertion gets a test file or directory named after it:
 
@@ -118,7 +120,7 @@ The mapping rule: `tests/spec/<spec-name>/<assertion-id>.<ext>`. The `spec/` dir
 
 The file convention provides discoverability — you can see which assertions have tests by listing the directory. The comment convention provides flexibility — a single test can verify multiple assertions, and tests can live anywhere.
 
-### 2.3. Code linking
+### 2.3. Code linking {#code-linking}
 
 Implementation code may reference the assertion it implements using the same `# spec:` comment convention as tests:
 
@@ -129,7 +131,7 @@ def issue_token(user):
     ...
 ```
 
-Code→spec links are **advisory navigation**, not a staleness-tracked edge. They carry no semantic weight — like `dependents` — because code is not part of the staleness graph: there is no edge from a spec to a source file, so a code change cannot flag the spec, and a spec change cannot be verified against code by the `reviewed < modified` rule. This is the same limitation that applies to [realization](L1-files-assertions.md#5-realization).
+Code→spec links are **advisory navigation**, not a staleness-tracked edge. They carry no semantic weight — like `dependents` — because code is not part of the staleness graph: there is no edge from a spec to a source file, so a code change cannot flag the spec, and a spec change cannot be verified against code by the `reviewed < modified` rule. This is the same limitation that applies to [realization](L1-files-assertions.md#realization).
 
 The verifiable relationship remains the **test→spec** link: a test proves the assertion, and coverage is derived from that. A code comment only helps a reader *find* the governing spec; it does not establish that the code satisfies it. Treat code→spec links as discoverability aids, in keeping with derive-over-assert: the truth of "this code implements spec X" comes from the test, not from the comment.
 
@@ -141,7 +143,7 @@ feat(auth): refresh token rotation
 Specs: docs/auth/L1-auth#token-fields
 ```
 
-## 3. Coverage reporting
+## 3. Coverage reporting {#coverage-reporting}
 
 Coverage is **required**, not advisory. Every MUST assertion MUST have at least one linked test — complete coverage. SHOULD and MAY assertions SHOULD and MAY be covered respectively. SPECial prescribes this minimum; projects may enforce stricter thresholds or CI gates on top.
 
@@ -151,9 +153,9 @@ Tooling reports assertion coverage by cross-referencing assertion tables in spec
 - **Uncovered assertions**: assertions with no linked tests. MUST assertions without tests are violations.
 - **Orphan tests**: tests with `spec:` comments pointing to assertion IDs that don't exist in any spec.
 
-Coverage is the [realization](L1-files-assertions.md#5-realization) signal: a spec is realized to the degree its assertions are covered by passing tests, so the coverage view doubles as the realization view.
+Coverage is the [realization](L1-files-assertions.md#realization) signal: a spec is realized to the degree its assertions are covered by passing tests, so the coverage view doubles as the realization view.
 
-## 4. Cross-spec assertions
+## 4. Cross-spec assertions {#cross-spec-assertions}
 
 When an invariant spans multiple specs, the assertion lives in whichever spec owns the concept. Other specs reference it through the existing `depends` mechanism with `section`/`local` scoping.
 
@@ -162,8 +164,8 @@ When an invariant spans multiple specs, the assertion lives in whichever spec ow
 ---
 depends:
   - path: docs/L1-auth
-    section: "Assertions"
-    local: "Token Validation"
+    section: assertions
+    local: token-validation
 ---
 ```
 
@@ -171,13 +173,13 @@ The payments spec does not redeclare the assertion. It depends on the auth spec'
 
 This avoids duplication and ensures changes to the assertion propagate staleness to all dependent specs through the existing graph.
 
-## 5. Staleness integration
+## 5. Staleness integration {#staleness-integration}
 
 Assertions extend SPECial's existing staleness mechanism rather than introducing a new one.
 
 When a spec file containing assertions is modified, its `modified` date bumps. Any files listed in its `dependents` — including test directories or test metadata files — are flagged stale if their `reviewed` date predates the spec's `modified` date.
 
-To make this work, test directories or sentinel files within them participate in the dependency graph. Projects using sentinel files must include the test directory in [`paths`](L2-files.md#3-configuration) in `special.conf.toml` so that SPECial tooling can discover them.
+To make this work, test directories or sentinel files within them participate in the dependency graph. Projects using sentinel files must include the test directory in [`paths`](L2-files.md#configuration) in `special.conf.toml` so that SPECial tooling can discover them.
 
 ```yaml
 # docs/L1-auth.md
@@ -192,10 +194,10 @@ dependents:
 ---
 scope: L3
 summary: "Spec tests for L1-auth assertions"
-reviewed: 2026-03-13
+reviewed: 2026-12-14
 depends:
   - path: docs/L1-auth
-    section: "Assertions"
+    section: assertions
 ---
 ```
 
@@ -203,7 +205,7 @@ When `docs/L1-auth.md` is modified, the sentinel file's `reviewed < modified` fl
 
 Projects that don't want sentinel files can track staleness through the comment convention alone — tooling parses `spec:` comments and compares test file modification dates against spec modification dates. The sentinel approach is more explicit; the comment approach is lighter weight.
 
-## 6. Assertions
+## 6. Assertions {#assertions}
 
 | ID                    | Sev. | Assertion                                                                          |
 | --------------------- | ---- | ---------------------------------------------------------------------------------- |

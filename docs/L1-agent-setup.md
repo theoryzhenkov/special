@@ -11,7 +11,7 @@ depends:
 
 SPECial provides a downloadable reference file that gives AI agents the context they need to work with SPECial-documented projects.
 
-## Install
+## Install {#install}
 
 Download `special.md` and place it in your agent's documentation directory:
 
@@ -24,7 +24,7 @@ curl -o .claude/docs/SPECial.md https://theoryzhenkov.github.io/SPECial/special.
 
 Once installed, the agent can navigate SPECial frontmatter, follow the dependency graph, respect staleness rules, and work with assertion tables.
 
-## What the reference covers
+## What the reference covers {#reference-contents}
 
 - Project orientation (`special.conf.toml`, root file, paths)
 - Frontmatter schema and all fields
@@ -33,6 +33,6 @@ Once installed, the agent can navigate SPECial frontmatter, follow the dependenc
 - Assertions (tables, test linking, coverage workflow)
 - Guidance for modifying SPECial files and spec-covered code
 
-## Keeping it up to date
+## Keeping it up to date {#keeping-it-up-to-date}
 
 The reference tracks the current version of the SPECial standard. Re-download it when SPECial releases updates.

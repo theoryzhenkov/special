@@ -19,7 +19,7 @@ dependents:
 
 This document defines the frontmatter schema and the staleness invariants that govern SPECial files. Typed and ephemeral documents (lifecycle, type, status) are covered in [L1-files-typed](L1-files-typed.md). Motivation is in [L0-files](L0-files.md); file naming, domain structure, and configuration are in [L2-files](L2-files.md).
 
-## 1. Frontmatter
+## 1. Frontmatter {#frontmatter}
 
 Frontmatter is a YAML, TOML or JSON block at the beginning of the `.md` file. Frontmatter is used by SPECial to store structured metadata.
 
@@ -27,34 +27,34 @@ Frontmatter is a YAML, TOML or JSON block at the beginning of the `.md` file. Fr
 ---
 scope: L1
 summary: "OAuth2/OIDC flows, token lifecycle, session management"
-modified: 2026-01-05
-reviewed: 2026-01-03
+modified: 2026-12-14
+reviewed: 2026-12-14
 depends:
   - path: auth/L2-user-model
-    section: "2.3.4 Token schema"
-    local: "1.2 Validation rules"
+    section: token-schema
+    local: validation-rules
 dependents:
   - path: auth/L2-auth-datastructures
 ---
 ```
 
-### 1.1. Schema
+### 1.1. Schema {#schema}
 
 | Field        | Type       | Required | Description                                                            |
 | ------------ | ---------- | -------- | ---------------------------------------------------------------------- |
 | `scope`      | `enum`     | yes      | Depth of detail: `root`, L0–L3. Also expressed in file name.           |
-| `summary`    | `string`   | yes      | One-line description, used for [navigation](L2-files.md#2-navigation).  |
+| `summary`    | `string`   | yes      | One-line description, used for [navigation](L2-files.md#navigation).  |
 | `modified`   | `date`     | yes      | Last content change, ISO 8601.                                         |
 | `reviewed`   | `date`     | yes      | Last verified consistency timestamp, ISO 8601.                         |
-| `lifecycle`  | `enum`     | no       | `permanent` (default) or `ephemeral`. See [Lifecycle](L1-files-typed.md#1-lifecycle). |
-| `type`       | `string`   | no       | Document type. Also expressed in file name. See [Type](L1-files-typed.md#2-type).     |
-| `status`     | `string`   | no       | Lifecycle status of a typed doc. See [Status](L1-files-typed.md#3-status).           |
+| `lifecycle`  | `enum`     | no       | `permanent` (default) or `ephemeral`. See [Lifecycle](L1-files-typed.md#lifecycle). |
+| `type`       | `string`   | no       | Document type. Also expressed in file name. See [Type](L1-files-typed.md#type).     |
+| `status`     | `string`   | no       | Lifecycle status of a typed doc. See [Status](L1-files-typed.md#status).           |
 | `depends`    | `object[]` | no       | This file can become stale after changes to these files.               |
 | `dependents` | `object[]` | no       | These files can become stale after changes to this file.               |
 
-A file's domain is derived from its path, not a frontmatter field. See [Domain and subdomain](L2-files.md#13-domain-and-subdomain).
+A file's domain is derived from its path, not a frontmatter field. See [Domain and subdomain](L2-files.md#domain-and-subdomain).
 
-#### 1.1.1. Scope
+#### 1.1.1. Scope {#scope}
 
 | Level                    | Answers                                                                                     | Access                                                                             |
 | ------------------------ | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
@@ -64,7 +64,7 @@ A file's domain is derived from its path, not a frontmatter field. See [Domain a
 | L2: Structure & Flows    | What are the components, how do they interact, what are the key sequences?                  | An agent reads this to modify or extend the domain.                                |
 | L3: Implementation       | What are the implementation patterns, edge cases, known issues, performance considerations? | An agent reads this to debug or optimize within the domain.                        |
 
-#### 1.1.2. Depends
+#### 1.1.2. Depends {#depends}
 
 If changes to file X can affect file Y, then Y depends on X. For example, if changes in `L0-accessibility` can affect `L1-user-interface`, then `L1-user-interface` sets `depends: [L0-accessibility]`.
 
@@ -73,10 +73,23 @@ If changes to file X can affect file Y, then Y depends on X. For example, if cha
 | Field     | Type     | Required | Description                                                                                                  |
 | --------- | -------- | -------- | ------------------------------------------------------------------------------------------------------------ |
 | `path`    | `string` | yes      | Path to the dependency file.                                                                                 |
-| `section` | `string` | no       | Heading in the dependency file that this file depends on. If omitted, the dependency is file-level.          |
-| `local`   | `string` | no       | Heading in this file that is dependent on the `section`. If omitted, the whole file is considered dependent. |
+| `section` | `string` | no       | Anchor ID of the section (or assertion) in the dependency file that this file depends on. If omitted, the dependency is file-level. |
+| `local`   | `string` | no       | Anchor ID of the section in this file that depends on `section`. If omitted, the whole file is considered dependent. |
 
 When `section` and `local` are specified, staleness is scoped: only changes under that heading in the dependency are relevant, and only the local heading needs review.
+
+`section` and `local` name sections by **explicit anchor**, never by heading text. A heading that any `section`, `local`, or `path#id` reference points at carries an anchor in attribute-list syntax:
+
+```markdown
+## 2.3. Token schema {#token-schema}
+```
+
+Heading text and numbering can then change freely: renumbering a document or rewording a heading leaves every reference intact. A reference to an anchor that does not exist is a dangling edge, and tooling reports it the same way it reports a missing file.
+
+Section anchors and [assertion IDs](L2-files-assertions.md#assertion-ids) share one namespace per file, so `path#id` addresses either: `docs/auth/L1-auth#token-schema` is a section, `docs/auth/L1-auth#token-fields` an assertion. A `section` that names an assertion scopes the dependency to that single assertion.
+
+!!! note
+    Attribute-list anchors render on MkDocs (with the `attr_list` extension), Pandoc, and most static site generators. GitHub's Markdown view shows them as literal text.
 
 Entries can use a shorthand when only `path` is needed:
 
@@ -84,11 +97,11 @@ Entries can use a shorthand when only `path` is needed:
 depends:
   - L0-accessibility # shorthand, equivalent to { path: L0-accessibility }
   - path: auth/L2-user-model # full form, needed when section/local are specified
-    section: "2.3.4 Token schema"
-    local: "1.2 Validation rules"
+    section: token-schema
+    local: validation-rules
 ```
 
-#### 1.1.3. Dependents
+#### 1.1.3. Dependents {#dependents}
 
 Inverse of `depends`. Lists files that depend on this file, used for navigating the dependency graph in the forward direction — after changing a file, its `dependents` tell you which files to check for staleness.
 
@@ -96,7 +109,7 @@ Inverse of `depends`. Lists files that depend on this file, used for navigating 
 
 `dependents` entries follow the same schema and shorthand rules as `depends`.
 
-#### 1.1.4. Modified & Reviewed
+#### 1.1.4. Modified & Reviewed {#modified-reviewed}
 
 These two fields track documentation staleness and drift.
 
@@ -106,7 +119,7 @@ These two fields track documentation staleness and drift.
 
 The staleness rule: if Y depends on X, and `Y.reviewed < X.modified`, then Y is **potentially stale**. This requires verification. If Y is still consistent, bump `Y.reviewed`. If edits are required, bump both `Y.modified` and `Y.reviewed` — the modified change then propagates outward through Y's own dependents, and the process repeats until the entire dependency graph is consistent.
 
-## 2. Assertions
+## 2. Assertions {#assertions}
 
 | ID                          | Sev.   | Assertion                                                                                    |
 | --------------------------- | ------ | -------------------------------------------------------------------------------------------- |
@@ -114,3 +127,6 @@ The staleness rule: if Y depends on X, and `Y.reviewed < X.modified`, then Y is 
 | staleness-rule              | MUST   | If Y depends on X and `Y.reviewed < X.modified`, Y is potentially stale.                     |
 | depends-source-of-truth     | MUST   | `depends` is the source of truth for staleness; `dependents` is a navigation aid only.      |
 | edge-symmetry               | SHOULD | Every `depends` edge has a matching `dependents` edge and vice versa.                       |
+| explicit-anchors            | MUST   | Every heading referenced by `section`, `local`, or `path#id` carries an explicit `{#id}` anchor. |
+| anchor-namespace            | MUST   | Section anchors and assertion IDs are unique together within a file.                         |
+| dangling-ref                | MUST   | A reference to a missing file, anchor, or assertion ID is reported as dangling.              |

@@ -1,8 +1,8 @@
 ---
 scope: L2
 summary: "File naming, domain structure, navigation, configuration, path resolution"
-modified: 2026-06-27
-reviewed: 2026-06-27
+modified: 2026-12-14
+reviewed: 2026-12-14
 depends:
   - path: docs/index
   - path: docs/files/L0-files
@@ -17,11 +17,11 @@ dependents:
 
 This document covers how SPECial files are named, grouped into domains, navigated, and resolved. Frontmatter contracts and staleness invariants are in [L1-files](L1-files.md); motivation in [L0-files](L0-files.md).
 
-## 1. File naming
+## 1. File naming {#file-naming}
 
-SPECial files encode metadata in two places: **frontmatter** (source of truth) and the **file path** (discoverability aid). The file path can encode scope, [type](L1-files-typed.md#2-type), [lifecycle](L1-files-typed.md#1-lifecycle), and [domain](#13-domain-and-subdomain) using filename prefixes or directory segments interchangeably.
+SPECial files encode metadata in two places: **frontmatter** (source of truth) and the **file path** (discoverability aid). The file path can encode scope, [type](L1-files-typed.md#type), [lifecycle](L1-files-typed.md#lifecycle), and [domain](#domain-and-subdomain) using filename prefixes or directory segments interchangeably.
 
-### 1.1. Scope prefix
+### 1.1. Scope prefix {#scope-encoding}
 
 Every SPECial file encodes its scope level as a filename prefix:
 
@@ -34,7 +34,7 @@ L3-token-validation.md
 
 The prefix makes scope immediately visible in file listings and allows tools to infer scope without parsing frontmatter.
 
-### 1.2. Type and lifecycle encoding
+### 1.2. Type and lifecycle encoding {#type-lifecycle-encoding}
 
 Type and lifecycle can each be expressed as an **uppercase filename prefix** or a **lowercase directory segment**. These two forms are interchangeable — a project may use either or both, as long as the encoding is consistent with frontmatter.
 
@@ -43,7 +43,7 @@ Type and lifecycle can each be expressed as an **uppercase filename prefix** or 
 | Type (e.g. `PLAN`)    | `PLAN-`         | `plan/`           |
 | Lifecycle `ephemeral` | `EPH-`          | `eph/`            |
 
-The ordering of lifecycle, type, and scope segments in the file path is a project-level convention. SPECial does not enforce a particular order — choose whichever grouping makes navigating your documentation easiest and stay consistent within the project. The [SPECial CLI](../L0-tooling.md) reads the configured order from [`naming_order`](#3-configuration) in `special.conf.toml`.
+The ordering of lifecycle, type, and scope segments in the file path is a project-level convention. SPECial does not enforce a particular order — choose whichever grouping makes navigating your documentation easiest and stay consistent within the project. The [SPECial CLI](../L0-tooling.md) reads the configured order from [`naming_order`](#configuration) in `special.conf.toml`.
 
 All of the following encode the same file (`lifecycle: ephemeral`, `type: PLAN`, `scope: L1`):
 
@@ -74,13 +74,13 @@ docs/security/plan/L1-auth-refactor.md      # type implies ephemeral
 docs/security/PLAN-L1-auth-refactor.md       # same, prefix style
 ```
 
-### 1.3. Domain and subdomain
+### 1.3. Domain and subdomain {#domain-and-subdomain}
 
 A *domain* is a cohesive area of a system — auth, payments, notifications. A *subdomain* is a finer subdivision, such as `oidc` or `sessions` within `auth`. Domains are an **optional** organizational layer: a small project may keep files flat; a larger one groups files into domain directories.
 
-Unlike [type](L1-files-typed.md#2-type) and [lifecycle](L1-files-typed.md#1-lifecycle), domain has **no frontmatter field**. It is derived from the file path, following the same derive-over-assert principle as [realization](L1-files-assertions.md#5-realization): the path is the single source of truth, so domain cannot drift from it.
+Unlike [type](L1-files-typed.md#type) and [lifecycle](L1-files-typed.md#lifecycle), domain has **no frontmatter field**. It is derived from the file path, following the same derive-over-assert principle as [realization](L1-files-assertions.md#realization): the path is the single source of truth, so domain cannot drift from it.
 
-Domain and subdomain are materialized as directories under a [`paths`](#4-path-resolution) entry, and may optionally be mirrored in the filename for flat-list self-description. The forms are interchangeable, like type and lifecycle encoding:
+Domain and subdomain are materialized as directories under a [`paths`](#path-resolution) entry, and may optionally be mirrored in the filename for flat-list self-description. The forms are interchangeable, like type and lifecycle encoding:
 
 ```
 docs/L0-auth.md                              # filename-only: domain in name, no directory
@@ -91,7 +91,7 @@ docs/auth/oidc/L2-token-flow.md              # directory-only: domain in path, n
 
 When a domain directory is present, it is authoritative: if the filename also encodes the domain, it must match the directory (tooling flags a mismatch as drift). When no directory is present, the filename's domain segment is the source.
 
-Domain is **not** a [`naming_order`](#3-configuration) segment. `naming_order` governs only the `lifecycle`/`type`/`scope` prefixes; the domain/subdomain/name form the trailing name portion. The full encoded filename is therefore:
+Domain is **not** a [`naming_order`](#configuration) segment. `naming_order` governs only the `lifecycle`/`type`/`scope` prefixes; the domain/subdomain/name form the trailing name portion. The full encoded filename is therefore:
 
 ```
 <lifecycle>-<type>-<scope>-<domain>-<subdomain>-<name>.md
@@ -110,7 +110,7 @@ docs/
     L0-payments.md
 ```
 
-### 1.4. Glob patterns
+### 1.4. Glob patterns {#glob-patterns}
 
 The encoding styles give different glob ergonomics. Choose whichever fits the project:
 
@@ -133,32 +133,32 @@ auth/oidc/*.md       →  all files in the auth/oidc subdomain
 */L0-*.md            →  every domain's L0
 ```
 
-## 2. Navigation
+## 2. Navigation {#navigation}
 
 SPECial uses `summary` and the dependency graph for incremental navigation — both for human readers and agents managing context budgets.
 
-### 2.1. Summary
+### 2.1. Summary {#summary}
 
 Each file's `summary` is the authoritative one-line description of its contents. An agent encountering a file path in a `dependents` list can read just the frontmatter of the referenced file to get its summary and scope, then decide whether to load the full body.
 
-By convention, SPECial files may list their dependents' summaries in the file body. This avoids fetching all dependents' frontmatter to learn their approximate contents. As with other content, if a dependent's summary is updated, `modified` is bumped, and changes propagate via the [staleness mechanism](L1-files.md#114-modified-reviewed).
+By convention, SPECial files may list their dependents' summaries in the file body. This avoids fetching all dependents' frontmatter to learn their approximate contents. As with other content, if a dependent's summary is updated, `modified` is bumped, and changes propagate via the [staleness mechanism](L1-files.md#modified-reviewed).
 
-### 2.2. Root index file
+### 2.2. Root index file {#root-index-file}
 
-A **root index file** (configured as `root` in `special.conf.toml`, default: `README`) serves as the entry point, effectively an `L-1` scope. It may or may not list `L0` files as dependents — [file discovery](#1-file-naming) does not depend on it.
+A **root index file** (configured as `root` in `special.conf.toml`, default: `README`) serves as the entry point, effectively an `L-1` scope. It may or may not list `L0` files as dependents — [file discovery](#file-naming) does not depend on it.
 
 ```yaml
 # README.md
 ---
 scope: root
 summary: "Project documentation index"
-modified: 2026-01-05
-reviewed: 2026-01-05
+modified: 2026-12-14
+reviewed: 2026-12-14
 ---
 # My Project
 ```
 
-## 3. Configuration
+## 3. Configuration {#configuration}
 
 The project root is identified by the presence of `special.conf.toml`. If no `special.conf.toml` is present in the working directory, SPECial treats the working directory as project root with default values.
 
@@ -173,9 +173,9 @@ naming_order = ["lifecycle", "type", "scope"]  # segment order in file paths (de
 | -------------- | ---------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | `root`         | `string`   | `"README"`                       | Entry point file, without `.md` extension.                                                                          |
 | `paths`        | `string[]` | `["."]`                          | Directories to scan for SPECial files, relative to project root.                                                    |
-| `naming_order` | `string[]` | `["lifecycle", "type", "scope"]` | Order of metadata segments in file paths. Used by CLI for parsing and generating file names. See [File naming](#1-file-naming). |
+| `naming_order` | `string[]` | `["lifecycle", "type", "scope"]` | Order of metadata segments in file paths. Used by CLI for parsing and generating file names. See [File naming](#file-naming). |
 
-## 4. Path resolution
+## 4. Path resolution {#path-resolution}
 
 All SPECial paths are resolved **relative to the project root**, without the `.md` extension.
 
@@ -204,7 +204,7 @@ project/
 
     SPECial is fully compatible with `mkdocs` (and possibly other markdown static site builders). You can add your mkdocs `docs_dir` to `paths`, and serve SPECial files as public documentation, utilising all of SPECial features for maintaining documentation and synchronising it with live code and specification.
 
-## 5. Assertions
+## 5. Assertions {#assertions}
 
 | ID                 | Sev. | Assertion                                                                          |
 | ------------------ | ---- | ---------------------------------------------------------------------------------- |

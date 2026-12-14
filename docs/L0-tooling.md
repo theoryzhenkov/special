@@ -1,8 +1,8 @@
 ---
 scope: L0
 summary: "SPECial CLI overview"
-modified: 2026-06-27
-reviewed: 2026-06-27
+modified: 2026-12-14
+reviewed: 2026-12-14
 depends:
   - path: docs/index
   - path: docs/files/L0-files
@@ -22,7 +22,7 @@ SPECial CLI exists to automate the parts that are tedious or error-prone to do b
 - Validating frontmatter against the schema
 - Detecting stale files via the `depends` / `modified` / `reviewed` graph
 - Keeping the dependency graph consistent (matching `depends` / `dependents` edges)
-- Reporting [assertion coverage](files/L1-files-assertions.md) — the [realization](files/L1-files-assertions.md#5-realization) signal
+- Reporting [assertion coverage](files/L1-files-assertions.md) — the [realization](files/L1-files-assertions.md#realization) signal
 - Indexing [deviation registers](L0-divergence.md) and surfacing a spec's recorded divergences
 - Validating domain/subdomain encoding (directory vs filename agreement)
 

@@ -27,6 +27,9 @@ theme:
     - content.code.copy
     - toc.integrate
 
+validation:
+  anchors: warn
+
 markdown_extensions:
   - admonition
   - pymdownx.details

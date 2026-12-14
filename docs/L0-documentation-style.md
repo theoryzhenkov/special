@@ -1,8 +1,8 @@
 ---
 scope: L0
 summary: "SPECial style guide"
-modified: 2026-03-16
-reviewed: 2026-06-27
+modified: 2026-12-14
+reviewed: 2026-12-14
 depends:
   - path: docs/index
 dependents:
@@ -13,7 +13,7 @@ dependents:
 
 This document defines writing conventions for SPECial file bodies. 
 
-## 1. References
+## 1. References {#references}
 
 SPECial's style conventions build on established documentation standards. When SPECial style guides do not address a specific question, consult the following in order:
 
