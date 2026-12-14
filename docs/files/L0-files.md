@@ -3,8 +3,6 @@ scope: L0
 summary: "Why SPECial files carry metadata — staleness, navigation, context budgeting"
 modified: 2026-12-14
 reviewed: 2026-12-14
-depends:
-  - path: docs/index
 dependents:
   - docs/files/L1-files
   - docs/files/L1-files-typed

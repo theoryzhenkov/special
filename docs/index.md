@@ -3,17 +3,6 @@ scope: root
 summary: "SPECial standard"
 modified: 2026-12-14
 reviewed: 2026-12-14
-dependents:
-  - docs/files/L0-files
-  - docs/files/L1-files
-  - docs/files/L1-files-typed
-  - docs/files/L2-files
-  - docs/files/L1-files-assertions
-  - docs/files/L2-files-assertions
-  - docs/L0-documentation-style
-  - docs/L0-tooling
-  - docs/L0-divergence
-  - docs/L3-agent-reference
 ---
 
 # SPECial

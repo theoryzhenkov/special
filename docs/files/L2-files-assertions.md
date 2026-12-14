@@ -4,7 +4,6 @@ summary: "Assertion table format, test and code linking, coverage, staleness int
 modified: 2026-12-14
 reviewed: 2026-12-14
 depends:
-  - path: docs/index
   - path: docs/files/L0-files
   - path: docs/files/L1-files-assertions
   - path: docs/files/L1-files

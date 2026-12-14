@@ -4,9 +4,10 @@ summary: "Typed and ephemeral documents — lifecycle, type, status, and their e
 modified: 2026-12-14
 reviewed: 2026-12-14
 depends:
-  - path: docs/index
   - path: docs/files/L0-files
   - path: docs/files/L1-files
+context:
+  - docs/files/L2-files#type-lifecycle-encoding
 dependents:
   - docs/files/L2-files
   - docs/L0-tooling

@@ -4,7 +4,6 @@ summary: "Recording divergences between spec and implementation"
 modified: 2026-12-14
 reviewed: 2026-12-14
 depends:
-  - path: docs/index
   - path: docs/files/L1-files-typed
     section: type
   - path: docs/files/L1-files-assertions

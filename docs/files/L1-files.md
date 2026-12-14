@@ -4,8 +4,9 @@ summary: "Frontmatter schema and staleness contracts"
 modified: 2026-12-14
 reviewed: 2026-12-14
 depends:
-  - path: docs/index
   - path: docs/files/L0-files
+context:
+  - docs/files/L2-files#path-resolution
 dependents:
   - docs/files/L1-files-typed
   - docs/files/L1-files-assertions
@@ -33,6 +34,8 @@ depends:
   - path: auth/L2-user-model
     section: token-schema
     local: validation-rules
+context:
+  - auth/L1-session#token-refresh
 dependents:
   - path: auth/L2-auth-datastructures
 ---
@@ -51,6 +54,7 @@ dependents:
 | `status`     | `string`   | no       | Lifecycle status of a typed doc. See [Status](L1-files-typed.md#status).           |
 | `depends`    | `object[]` | no       | This file can become stale after changes to these files.               |
 | `dependents` | `object[]` | no       | These files can become stale after changes to this file.               |
+| `context`    | `string[]` | no       | Reading list: files or sections to load before working on this file. No staleness weight. |
 
 A file's domain is derived from its path, not a frontmatter field. See [Domain and subdomain](L2-files.md#domain-and-subdomain).
 
@@ -67,6 +71,8 @@ A file's domain is derived from its path, not a frontmatter field. See [Domain a
 #### 1.1.2. Depends {#depends}
 
 If changes to file X can affect file Y, then Y depends on X. For example, if changes in `L0-accessibility` can affect `L1-user-interface`, then `L1-user-interface` sets `depends: [L0-accessibility]`.
+
+Depend on the narrowest target that can actually invalidate this file — a section rather than a whole file when only one section matters. Every edge that fires on an irrelevant change costs a review, and reviews that never find anything teach readers to skip them. Belonging to the same project, domain, or standard is not a dependency: the root index in particular is almost never a valid `depends` target. If a file only needs another one to be *understood*, list it in [`context`](#context) instead.
 
 `depends` is the **source of truth** for staleness detection. Each entry has the following schema:
 
@@ -109,7 +115,19 @@ Inverse of `depends`. Lists files that depend on this file, used for navigating 
 
 `dependents` entries follow the same schema and shorthand rules as `depends`.
 
-#### 1.1.4. Modified & Reviewed {#modified-reviewed}
+#### 1.1.4. Context {#context}
+
+`context` is a reading list: the files or sections an agent should load before working on this file, beyond what `depends` already names. It answers "what do I need to understand this?", where `depends` answers "what can make this wrong?".
+
+```yaml
+# docs/files/L1-files-assertions.md
+context:
+  - docs/files/L2-files-assertions#assertion-tables   # the format, needed to read the contract
+```
+
+Entries are `path` or `path#id` strings. Like `dependents`, `context` carries **no semantic weight**: changes to a context target never make this file stale, and context edges need no inverse. Tooling can combine `depends` and `context` to give an agent the minimal reading set for a task.
+
+#### 1.1.5. Modified & Reviewed {#modified-reviewed}
 
 These two fields track documentation staleness and drift.
 
@@ -130,3 +148,5 @@ The staleness rule: if Y depends on X, and `Y.reviewed < X.modified`, then Y is 
 | explicit-anchors            | MUST   | Every heading referenced by `section`, `local`, or `path#id` carries an explicit `{#id}` anchor. |
 | anchor-namespace            | MUST   | Section anchors and assertion IDs are unique together within a file.                         |
 | dangling-ref                | MUST   | A reference to a missing file, anchor, or assertion ID is reported as dangling.              |
+| narrow-depends              | SHOULD | `depends` names the narrowest target that can invalidate the file; the root index is not a dependency target. |
+| context-weightless          | MUST   | `context` entries never make a file stale and need no inverse edge.                          |

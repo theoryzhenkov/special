@@ -3,8 +3,6 @@ scope: L0
 summary: "SPECial style guide"
 modified: 2026-12-14
 reviewed: 2026-12-14
-depends:
-  - path: docs/index
 dependents:
   - docs/L3-agent-reference
 ---

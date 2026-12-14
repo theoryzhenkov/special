@@ -4,11 +4,12 @@ summary: "Assertions contract — the per-section requirement, complete coverage
 modified: 2026-12-14
 reviewed: 2026-12-14
 depends:
-  - path: docs/index
   - path: docs/files/L0-files
   - path: docs/files/L1-files
     section: scope
     local: assertions-across-scope-levels
+context:
+  - docs/files/L2-files-assertions#assertion-tables
 dependents:
   - docs/files/L2-files-assertions
   - docs/L0-tooling
