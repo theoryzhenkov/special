@@ -1,12 +1,6 @@
 ---
 scope: L0
 summary: "Why SPECial files carry metadata — staleness, navigation, context budgeting"
-dependents:
-  - docs/files/L1-files
-  - docs/files/L2-files
-  - docs/files/L1-files-assertions
-  - docs/L0-tooling
-  - docs/L3-agent-reference
 ---
 
 # Files

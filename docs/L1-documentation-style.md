@@ -4,8 +4,6 @@ summary: "Body rules that let agents read less: abstract first, contract first, 
 depends:
   - docs/L0-documentation-style@8f55a45a2b8a
   - docs/files/L1-files#scope@5f6d181f1aff
-dependents:
-  - docs/L3-agent-reference
 context:
   - docs/files/L2-files#queries
 ---
@@ -34,7 +32,7 @@ In L1–L3 files the assertions are the contract and the prose is the reasoning 
 
 ## 3. Size budgets {#size-budgets}
 
-Budgets are in approximate tokens, measured as bytes ÷ 4 over the whole file:
+Budgets are in approximate tokens, measured as the body's UTF-8 byte count divided by 4, rounded up. Frontmatter is excluded so adding edges is never penalized:
 
 | Scope | Budget |
 | ----- | ------ |
@@ -46,4 +44,4 @@ Budgets are in approximate tokens, measured as bytes ÷ 4 over the whole file:
 
 Deeper files get more room because fewer, more targeted tasks read them. A budget is a ceiling, not a quota. A file that outgrows it usually covers two concerns: split it by subdomain or concern, the way [L1-files-typed](files/L1-files-typed.md) split from [L1-files](files/L1-files.md), instead of cutting the rationale that makes its rules usable. History is the cheapest thing to cut, since it never belonged in the body: version control and the changelog keep it.
 
-Tooling reports sizes alongside summaries in the [summaries query](files/L2-files.md#queries), so an agent sees the cost before it reads.
+Tooling reports sizes alongside summaries in the [list query](files/L2-files.md#queries), so an agent sees the cost before it reads.

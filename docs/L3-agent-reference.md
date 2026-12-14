@@ -3,19 +3,17 @@ scope: L3
 summary: "Sentinel for the agent card and reference in assets/ — flags them when the standard changes"
 depends:
   - docs/files/L0-files@3098ee021a05
-  - docs/files/L1-files@5f9f4f0a9b87
-  - docs/files/L1-files-typed@7cfdf7030f12
-  - docs/files/L2-files@0a9eb6d2f958
+  - docs/files/L1-files@34cf4f91046c
+  - docs/files/L1-files-typed@fa89e2e0342e
+  - docs/files/L2-files@abe2e4532746
   - docs/files/L1-files-assertions@b21c65629be2
-  - docs/files/L2-files-assertions@9eb60c864634
+  - docs/files/L2-files-assertions@24b285c3838e
   - docs/L0-documentation-style@8f55a45a2b8a
-  - docs/L0-tooling@2406e3e0060b
-  - docs/L0-divergence@7155158285da
-  - docs/L1-divergence@55576d2ec0cc
-  - docs/L1-documentation-style@0cdae9434bb3
+  - docs/L0-tooling@a1ac6ff70783
+  - docs/L0-divergence@cd8a4196fbd4
+  - docs/L1-divergence@3b4fe38f9884
+  - docs/L1-documentation-style@88849a179448
   - docs/files/L3-files-hashing#test-vectors@c37eae3a41a6
-dependents:
-  - docs/L1-agent-setup
 ---
 
 # Agent reference sentinel

@@ -7,8 +7,6 @@ depends:
   - docs/files/L1-files-typed#status@b9174c5c8efa
   - docs/files/L2-files-assertions#assertion-ids@4256bda5bd69
   - docs/files/L1-files#depends@3401ae0b2485
-dependents:
-  - docs/L3-agent-reference
 ---
 
 # Deviation registers
@@ -64,7 +62,7 @@ Example:
 
 ## 3. Staleness integration {#staleness-integration}
 
-A deviation register declares every spec it references as a `depends` entry. This is what makes divergences visible from the spec: each referenced spec lists the register among its `dependents`, and the staleness rule applies normally — when a referenced spec section changes, its hash no longer matches the register's `seen`, and the register is flagged for re-verification.
+A deviation register declares every spec it references as a `depends` entry. This is what makes divergences visible from the spec: reverse-dependency queries on any referenced spec surface the register, and the staleness rule applies normally — when a referenced spec section changes, its hash no longer matches the register's `seen`, and the register is flagged for re-verification.
 
 ```yaml
 # docs/deviations.md

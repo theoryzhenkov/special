@@ -70,8 +70,6 @@ context:
   - docs/auth/L1-session#token-refresh
 code:
   - src/auth/**
-dependents:
-  - docs/auth/L2-auth-flow
 ---
 ```
 
@@ -80,7 +78,6 @@ dependents:
 | `scope`      | yes  | `root`, `L0`–`L3`; also the filename prefix                                     |
 | `summary`    | yes  | One line, used to decide whether to load the body                               |
 | `depends`    | no   | Targets whose changes can make this file wrong; carries `seen` hashes            |
-| `dependents` | no   | Inverse of `depends`, navigation only                                           |
 | `context`    | no   | Reading list beyond `depends`; never makes the file stale                       |
 | `code`       | no   | Implementation globs; navigation only                                           |
 | `lifecycle`  | no   | `permanent` (default) or `ephemeral`                                            |
@@ -88,7 +85,7 @@ dependents:
 | `status`     | no   | Life-cycle state of a typed doc                                                 |
 | `satisfies`  | no   | Assertions a typed doc will make true, as `path#id`                             |
 
-Sections are referenced by explicit anchors (`## 2.3. Token schema {#token-schema}`), never by heading text. Anchors and assertion IDs share one namespace per file. Domain has no field: it comes from the directory.
+Reverse dependencies are derived from `depends`, not stored in frontmatter. Sections are referenced by explicit anchors (`## 2.3. Token schema {#token-schema}`), never by heading text. Anchors and assertion IDs share one namespace per file. Domain has no field: it comes from the directory.
 
 ## 4. Scope levels {#scopes}
 
@@ -114,7 +111,7 @@ Keep `depends` narrow: a section, not a file, when one section matters. The root
 
 > Complete reference: [File structure](https://theoryzhenkov.github.io/SPECial/files/L2-files/)
 
-The scope is always the filename prefix (`L1-auth.md`). Type and lifecycle can be uppercase prefixes or lowercase directories, in the order set by `naming_order`: `EPH-PLAN-L1-auth-refactor.md` and `eph/plan/L1-auth-refactor.md` are the same file. Domain and subdomain come from directories (`docs/auth/oidc/`) and may be mirrored in the name. `special.conf.toml` sets `root`, `paths`, `naming_order`, and the SPECial `version` the project follows.
+The scope is always the filename prefix (`L1-auth.md`). Type and lifecycle can be uppercase prefixes or lowercase directories, in the order set by `naming_order`: `EPH-PLAN-L1-auth-refactor.md` and `eph/plan/L1-auth-refactor.md` are the same file. Domain and subdomain come from directories (`docs/auth/oidc/`) and may be mirrored in the name. `special.conf.toml` sets `version`, `root`, `paths`, `naming_order`, and optional `tests`, `ignore`, and `ignore_rules`.
 
 ## 7. Assertions and tests {#assertions}
 
@@ -133,7 +130,7 @@ Every L1–L3 section that states testable behavior has a table; L0 is exempt. T
 
 > Complete reference: [Typed documents](https://theoryzhenkov.github.io/SPECial/files/L1-files-typed/)
 
-`PLAN`, `ISSUE`, and `RFC` default to `ephemeral`; `DEVIATION` and custom types to `permanent`. An ephemeral file may depend on permanent ones without an inverse entry, but a permanent file never depends on an ephemeral one. Status values: PLAN `draft → accepted → in-progress → done | abandoned`, RFC `draft → accepted → superseded`, ISSUE `open → resolved | wont-fix`. A terminal status marks an ephemeral doc for deletion. `satisfies` lists the assertions a plan or issue will make true; they should all have passing tests before a plan reaches `done` or an issue `resolved`.
+`PLAN`, `ISSUE`, and `RFC` default to `ephemeral`; `DEVIATION` and custom types to `permanent`. An ephemeral file may depend on permanent ones, but a permanent file never depends on an ephemeral one. Status values: PLAN `draft → accepted → in-progress → done | abandoned`, RFC `draft → accepted → superseded`, ISSUE `open → resolved | wont-fix`. A terminal status marks an ephemeral doc for deletion. `satisfies` lists the assertions a plan or issue will make true; they should all have passing tests before a plan reaches `done` or an issue `resolved`.
 
 ## 9. Divergence {#divergence}
 
@@ -145,4 +142,4 @@ An intentional, lasting difference between spec and code goes in a `type: DEVIAT
 
 > Complete reference: [Documentation style rules](https://theoryzhenkov.github.io/SPECial/L1-documentation-style/)
 
-Open each body with an abstract of at most four sentences. In L1–L3 files, put assertion tables before the prose they govern. Stay within the scope's size budget in approximate tokens (bytes ÷ 4): root 1,000, L0 2,000, L1 3,000, L2 and L3 4,000. Split an oversized file by concern rather than cutting rationale. Keep history out of spec bodies; version control and the changelog hold it.
+Open each body with an abstract of at most four sentences. In L1–L3 files, put assertion tables before the prose they govern. Stay within the scope's body size budget in approximate tokens (body bytes ÷ 4, rounded up): root 1,000, L0 2,000, L1 3,000, L2 and L3 4,000. Split an oversized file by concern rather than cutting rationale. Keep history out of spec bodies; version control and the changelog hold it.

@@ -3,13 +3,8 @@ scope: L1
 summary: "Typed and ephemeral documents — lifecycle, type, status, and their edge rules"
 depends:
   - docs/files/L1-files#depends@3401ae0b2485
-  - docs/files/L1-files#dependents@f39a60e5fdcf
 context:
   - docs/files/L2-files#type-lifecycle-encoding
-dependents:
-  - docs/files/L2-files
-  - docs/L1-divergence
-  - docs/L3-agent-reference
 ---
 
 # Typed documents
@@ -40,9 +35,9 @@ Lifecycle can also be encoded in [file naming](L2-files.md#file-naming) via the 
 
 Ephemeral files follow the same frontmatter schema as permanent files. The differences are in how they participate in the dependency graph:
 
-- **Ephemeral → permanent `depends`: one-way.** An ephemeral file may `depends` on permanent files. The permanent files do **not** add matching `dependents` entries. Since `dependents` carries [no semantic weight](L1-files.md#dependents), this does not affect staleness detection.
-- **Permanent → ephemeral `depends`: forbidden.** A permanent file must never `depends` on an ephemeral file. This ensures deleting ephemeral files never creates dangling references in permanent documentation.
-- **Ephemeral → ephemeral: normal rules.** Ephemeral files that form their own subgraph (e.g. a plan with a detailed design underneath) use standard bidirectional `depends`/`dependents` edges. They share a lifecycle and are deleted together.
+- **Ephemeral → permanent `depends`: allowed.** An ephemeral file may depend on permanent files; deleting the ephemeral file later touches nothing permanent.
+- **Permanent → ephemeral `depends`: forbidden.** A permanent file must never depend on an ephemeral file. This ensures deleting ephemeral files never creates dangling references in permanent documentation.
+- **Ephemeral → ephemeral `depends`: allowed.** Ephemeral files that form their own subgraph (e.g. a plan with a detailed design underneath) depend on each other normally and are deleted together.
 
 Staleness tracking works normally for ephemeral files: if a permanent dependency changes, the ephemeral file is flagged stale. The difference is that staleness never propagates _from_ an ephemeral file into permanent files, because no permanent file depends on it.
 
@@ -100,4 +95,4 @@ satisfies:
 
 With section-precise `depends` and [`context`](L1-files.md#context), a typed document becomes a self-contained hand-off. A coordinator gives a worker agent the plan plus exactly the sections it names, and the `satisfies` list tells the worker what done means. When the document reaches a terminal status, coverage is the acceptance check: each listed assertion has a linked, passing test before a `PLAN` moves to `done` or an `ISSUE` to `resolved`.
 
-`satisfies` carries no staleness weight and, like any edge from an ephemeral file, needs no inverse in the permanent spec. Its entries must name assertions that exist; a renamed or removed assertion leaves a dangling reference that tooling reports.
+`satisfies` carries no staleness weight. Its entries must name assertions that exist; a renamed or removed assertion leaves a dangling reference that tooling reports.

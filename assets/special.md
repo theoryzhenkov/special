@@ -2,13 +2,13 @@
 
 This project documents itself with [SPECial](https://theoryzhenkov.github.io/SPECial/). The card covers everyday work. Fetch the [full reference](https://theoryzhenkov.github.io/SPECial/special-reference.md) for field details, task recipes, and shell queries that work without the CLI.
 
-**Orient.** `special.conf.toml` marks the project root: `root` is the entry file, `paths` the spec directories. Read summaries before bodies (`grep -r -m1 -H '^summary:' docs`), then load the shallowest scope that answers the task: L0 why, L1 contracts, L2 structure and flows, L3 implementation. A file's `depends` plus `context` is its reading set.
+**Orient.** `special.conf.toml` marks the project root: `root` is the entry file, `paths` the spec directories. Read summaries before bodies (`grep -r -m1 -H '^summary:' docs`), then load the shallowest scope that answers the task: L0 why, L1 contracts, L2 structure and flows, L3 implementation. A file's `depends` plus `context` is what to read before working on it.
 
-**Frontmatter.** Required: `scope`, `summary`. `depends` entries (`path[#id][@seen]`) name what can make this file wrong. `dependents` is their inverse, `context` a reading list, `code` the implementation globs; these three are navigation only. Typed docs add `type`, `lifecycle`, `status`, `satisfies`. Paths are project-root-relative without `.md`; `#id` is an explicit `{#id}` heading anchor or an assertion ID.
+**Frontmatter.** Required: `scope`, `summary`. `depends` entries (`path[#id][@seen]`) name what can make this file wrong; reverse dependencies are derived from `depends`, not stored. `context` is a reading list and `code` holds implementation globs; both are navigation only. Typed docs add `type`, `lifecycle`, `status`, `satisfies`. Paths are project-root-relative without `.md`; `#id` is an explicit `{#id}` heading anchor or an assertion ID.
 
 **Staleness.** `seen` is the content hash of the target when this file was last verified against it. Missing or different from the target's current hash: the file is potentially stale. Verify it. If it still holds, update `seen`; if not, fix the body first. There are no dates to bump.
 
-**Editing a spec.** Depend on the narrowest section that can invalidate you, never on the root. Give every heading you reference a `{#id}` anchor. After an edit, find the files that went stale and verify each. Bodies open with a short abstract and put assertion tables before the prose; stay within the size budget for the scope (root 1k, L0 2k, L1 3k, L2/L3 4k tokens).
+**Editing a spec.** Depend on the narrowest section that can invalidate you, never on the root. Give every heading you reference a `{#id}` anchor. After an edit, find the files that went stale and verify each. Bodies open with a short abstract and put assertion tables before the prose; stay within the body size budget for the scope (root 1k, L0 2k, L1 3k, L2/L3 4k tokens).
 
 **Assertions.** L1–L3 sections state testable rules in `| ID | Sev. | Assertion |` tables. Use them as acceptance criteria: write a test marked `# spec: path#id`, then implement. Every MUST needs a linked test.
 

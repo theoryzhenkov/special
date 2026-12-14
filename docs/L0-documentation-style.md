@@ -1,9 +1,6 @@
 ---
 scope: L0
 summary: "SPECial style guide"
-dependents:
-  - docs/L1-documentation-style
-  - docs/L3-agent-reference
 ---
 
 # Documentation style

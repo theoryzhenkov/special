@@ -6,11 +6,7 @@ depends:
   - docs/files/L0-files#project-structure@d3ce6f66e269
   - docs/files/L1-files#scope@5f6d181f1aff
   - docs/files/L1-files-typed#type@0679fa9b5a8f
-  - docs/files/L1-files-typed#lifecycle@7bffea9369fb
-dependents:
-  - docs/files/L3-files-hashing
-  - docs/L0-tooling
-  - docs/L3-agent-reference
+  - docs/files/L1-files-typed#lifecycle@b21f8255ec2c
 ---
 
 # File structure
@@ -105,7 +101,7 @@ docs/auth/oidc/L2-auth-oidc-token-flow.md    # directory + filename, with subdom
 docs/auth/oidc/L2-token-flow.md              # directory-only: domain in path, not name
 ```
 
-When a domain directory is present, it is authoritative: if the filename also encodes the domain, it must match the directory (tooling flags a mismatch as drift). When no directory is present, the filename's domain segment is the source.
+When a domain directory is present, it is authoritative. Mirroring the domain in the filename is an optional readability convention and is not parsed as a separate field. When no directory is present, the filename may indicate the domain informally.
 
 Domain is **not** a [`naming_order`](#configuration) segment. `naming_order` governs only the `lifecycle`/`type`/`scope` prefixes; the domain/subdomain/name form the trailing name portion. The full encoded filename is therefore:
 
@@ -155,25 +151,23 @@ SPECial uses `summary` and the dependency graph for incremental navigation — b
 
 ### 2.1. Summary {#summary}
 
-Each file's `summary` is the authoritative one-line description of its contents. An agent that meets a path in a `depends`, `context`, or `dependents` list reads that file's summary and scope to decide whether to load its body.
+Each file's `summary` is the authoritative one-line description of its contents. An agent that meets a path in a `depends` or `context` list reads that file's summary and scope to decide whether to load its body.
 
 ### 2.2. Queries {#queries}
 
-The frontmatter of every file, taken together, is the project's index. SPECial keeps no second copy of it: no committed manifest, and no dependents' summaries copied into a parent's body. A copy runs against the direction of `depends`, so it drifts without ever being flagged, and a project-wide listing grows until reading it costs what the scope levels were meant to save.
+The frontmatter of every file, taken together, is the project's index. SPECial keeps no second copy of it: no committed manifest, no hand-maintained `dependents` list, and no summaries copied into a parent's body. Copies drift without being flagged, and a project-wide listing grows until reading it costs what the scope levels were meant to save.
 
-Tooling answers a fixed set of queries over the frontmatter instead, computed when asked and narrowed by directory (domain), scope, or type:
+Tooling answers a fixed set of queries over the frontmatter instead, computed when asked:
 
 | Query                | Returns                                                                                   |
 | -------------------- | ----------------------------------------------------------------------------------------- |
-| Summaries            | Path, scope, type, status, summary, and approximate size of each matching file             |
-| Frontmatter          | One file's frontmatter without its body                                                    |
-| Section              | One section, by anchor, without the rest of the file                                       |
-| Reverse dependencies | Files whose `depends` name a target, computed from `depends` rather than `dependents`      |
-| Reading set          | A file's `depends` and `context` targets: what to load before working on it                |
-| Stale                | Stale `depends` entries and the targets that changed                                       |
-| Assertions           | Assertion IDs and severities, with coverage                                                |
+| List                 | Path, scope, type, status, approximate body size, and summary; narrowed by directory, scope, type, or governed `code` file |
+| Read                 | One or more files, sections, or assertions; optionally frontmatter only, bundled with `depends` and `context` to a chosen depth, or listed as paths and token sizes without bodies |
+| Reverse dependencies | Files whose `depends` name a target                                                       |
+| Stale                | Stale `depends` entries, their `local` target when set, and optionally a diff since `seen` |
+| Assertions           | Assertion IDs and severities, with test coverage                                          |
 
-Sizes are reported in approximate tokens (bytes ÷ 4), so an agent can budget context before it reads. Until a CLI exists, the agent reference documents shell one-liners for the queries that don't need a graph walk. A generated listing is acceptable only as a fallback for agents without shell access: produced on demand, kept out of version control, and never treated as part of the specification.
+Sizes are reported in approximate tokens (body UTF-8 bytes ÷ 4, rounded up), so an agent can budget context before it reads. Until a CLI exists, the agent reference documents shell one-liners for the queries that don't need a graph walk. A generated listing is acceptable only as a fallback for agents without shell access: produced on demand, kept out of version control, and never treated as part of the specification.
 
 ### 2.3. Root index file {#root-index-file}
 
@@ -190,14 +184,17 @@ summary: "Project documentation index"
 
 ## 3. Configuration {#configuration}
 
-The project root is identified by the presence of `special.conf.toml`. If no `special.conf.toml` is present in the working directory, SPECial treats the working directory as project root with default values.
+The project root is the nearest directory at or above the working directory containing `special.conf.toml`. If none is found, SPECial treats the working directory as the project root with default values.
 
 ```toml
 # special.conf.toml
-version = "0.2"                            # SPECial version the project follows
-root = "README"                            # entry point file (default: "README")
-paths = ["."]                              # directories containing SPECial files (default: ["."])
+version = "0.2"                              # SPECial version the project follows
+root = "README"                              # entry point file (default: "README")
+paths = ["."]                                # directories containing SPECial files (default: ["."])
 naming_order = ["lifecycle", "type", "scope"]  # segment order in file paths (default)
+# tests = ["tests"]                          # optional paths/globs to scan for linked tests
+# ignore = []                                # optional extra glob patterns to skip
+# ignore_rules = []                          # optional check rule IDs to suppress
 ```
 
 | Field          | Type       | Default                          | Description                                                                                                         |
@@ -206,6 +203,9 @@ naming_order = ["lifecycle", "type", "scope"]  # segment order in file paths (de
 | `root`         | `string`   | `"README"`                       | Entry point file, without `.md` extension.                                                                          |
 | `paths`        | `string[]` | `["."]`                          | Directories to scan for SPECial files, relative to project root.                                                    |
 | `naming_order` | `string[]` | `["lifecycle", "type", "scope"]` | Order of metadata segments in file paths. Used by CLI for parsing and generating file names. See [File naming](#file-naming). |
+| `tests`        | `string[]` | _(auto)_                         | Directories or globs to scan for `spec:` test links and `tests/spec/` files. When omitted, tooling scans non-ignored project files outside `paths`. |
+| `ignore`       | `string[]` | `[]`                             | Additional relative globs skipped when scanning specs or tests.                                                     |
+| `ignore_rules` | `string[]` | `[]`                             | Rule IDs (full `path#id` or bare `id`) suppressed during checks.                                                    |
 
 ## 4. Path resolution {#path-resolution}
 

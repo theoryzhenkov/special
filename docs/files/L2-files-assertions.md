@@ -7,10 +7,6 @@ depends:
     section: depends
     local: cross-spec-assertions
     seen: 3401ae0b2485
-dependents:
-  - docs/L0-tooling
-  - docs/L1-divergence
-  - docs/L3-agent-reference
 ---
 
 # Assertion format
@@ -21,7 +17,7 @@ This document defines the assertion table format, the test- and code-linking con
 
 | ID                    | Sev. | Assertion                                                                          |
 | --------------------- | ---- | ---------------------------------------------------------------------------------- |
-| assertion-table-format | MUST | Assertions appear as Markdown tables under a heading containing "Assertions".     |
+| assertion-table-format | MUST | Assertions appear as Markdown tables with `ID`, `Sev.`, and `Assertion` columns.  |
 | unique-ids            | MUST | Assertion IDs are unique within their spec file.                                  |
 | severity-column       | MUST | The Sev. column is an RFC 2119 keyword (`MUST`, `SHOULD`, or `MAY`).            |
 | must-coverage         | MUST | Every MUST assertion has at least one linked test.                                 |
@@ -29,7 +25,7 @@ This document defines the assertion table format, the test- and code-linking con
 
 ## 1. Assertion tables {#assertion-tables}
 
-Assertions are declared in the spec body as Markdown tables under a heading that contains the word "Assertions". A spec file may have multiple assertion sections (e.g., one per section or per domain concept).
+Assertions are declared in the spec body as Markdown tables with `ID`, `Sev.`, and `Assertion` columns, conventionally under a heading containing the word "Assertions". A spec file may have multiple assertion tables (e.g., one per section or per domain concept).
 
 ### 1.1. Table schema {#table-schema}
 
@@ -138,7 +134,7 @@ def issue_token(user):
     ...
 ```
 
-Code→spec links are **advisory navigation**, not a staleness-tracked edge. They carry no semantic weight — like `dependents` — because code is not part of the staleness graph: there is no edge from a spec to a source file, so a code change cannot flag the spec, and a spec change cannot be verified against code by comparing `seen` hashes. This is the same limitation that applies to [realization](L1-files-assertions.md#realization).
+Code→spec links are **advisory navigation**, not a staleness-tracked edge. They carry no semantic weight — like `context` and `code` — because code is not part of the staleness graph: there is no edge from a spec to a source file, so a code change cannot flag the spec, and a spec change cannot be verified against code by comparing `seen` hashes. This is the same limitation that applies to [realization](L1-files-assertions.md#realization).
 
 The verifiable relationship remains the **test→spec** link: a test proves the assertion, and coverage is derived from that. A code comment only helps a reader *find* the governing spec; it does not establish that the code satisfies it. Treat code→spec links as discoverability aids, in keeping with derive-over-assert: the truth of "this code implements spec X" comes from the test, not from the comment. The opposite direction, from a spec to its code, is the spec's [`code`](L1-files.md#code) field, which is equally advisory.
 
@@ -194,6 +190,6 @@ depends:
 ---
 ```
 
-When the assertion section of `docs/L1-auth.md` changes, its hash no longer matches the sentinel's `seen`, and the test suite is flagged for review. After updating the tests, update `seen`. A sentinel can also depend on individual assertions (`docs/L1-auth#token-fields@…`), so that only the tests for the assertion that changed are flagged. Projects using sentinels include the test directory in [`paths`](L2-files.md#configuration) so tooling discovers them, and the spec may list the sentinel among its `dependents`.
+When the assertion section of `docs/L1-auth.md` changes, its hash no longer matches the sentinel's `seen`, and the test suite is flagged for review. After updating the tests, update `seen`. A sentinel can also depend on individual assertions (`docs/L1-auth#token-fields@…`), so that only the tests for the assertion that changed are flagged. Projects using sentinels include the test directory in [`paths`](L2-files.md#configuration) so tooling discovers them.
 
 Projects that don't want sentinel files can rely on the comment convention alone: tooling parses `spec:` comments and uses version control history to flag tests whose linked assertion changed in a later commit than the test itself. The sentinel approach is exact; the comment approach is lighter weight.

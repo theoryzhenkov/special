@@ -9,11 +9,6 @@ depends:
     seen: 5f6d181f1aff
 context:
   - docs/files/L2-files-assertions#assertion-tables
-dependents:
-  - docs/files/L2-files-assertions
-  - docs/L0-tooling
-  - docs/L0-divergence
-  - docs/L3-agent-reference
 ---
 
 # Assertions

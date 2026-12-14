@@ -38,7 +38,7 @@ summary: "Auth domain — purpose, constraints, and threat model"
 
 Add deeper files as the domain grows: `L1-` for contracts and invariants, `L2-` for structure and flows, `L3-` for implementation details. See [Scope](files/L1-files.md#scope) for the full description.
 
-### 2.2. Link files with depends and dependents {#linking}
+### 2.2. Link files with depends {#linking}
 
 When changes to file X can make file Y stale, declare the relationship in Y's frontmatter.
 
@@ -52,7 +52,7 @@ depends:
 ---
 ```
 
-Add the matching `dependents` entry in `docs/auth/L0-auth.md` pointing back to `docs/auth/L1-auth`. The `@7d2f0c4e9a1b` suffix is a content hash of `L0-auth` as it was when `L1-auth` was last verified against it. When `L0-auth` changes, the hash no longer matches and `L1-auth` is flagged for verification. A new entry without a hash starts out stale until you check the file and record the hash, with the `spechash` function from the agent reference until the SPECial CLI exists. See [File contracts](files/L1-files.md#staleness) for the staleness rules and [Depends](files/L1-files.md#depends) for the shorthand syntax.
+The `@7d2f0c4e9a1b` suffix is a content hash of `L0-auth` as it was when `L1-auth` was last verified against it. When `L0-auth` changes, the hash no longer matches and `L1-auth` is flagged for verification. A new entry without a hash starts out stale until you check the file and record the hash, with the `spechash` function from the agent reference until the SPECial CLI exists. Reverse dependencies are derived from `depends` rather than written by hand. See [File contracts](files/L1-files.md#staleness) for the staleness rules and [Depends](files/L1-files.md#depends) for the shorthand syntax.
 
 ### 2.3. What next? {#what-next}
 
