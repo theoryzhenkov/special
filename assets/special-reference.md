@@ -137,7 +137,7 @@ Every L1–L3 section that states testable behavior has a table; L0 is exempt. T
 
 ## 9. Divergence {#divergence}
 
-> Complete reference: [Divergence](https://theoryzhenkov.github.io/SPECial/L0-divergence/)
+> Complete reference: [Divergence](https://theoryzhenkov.github.io/SPECial/L0-divergence/), [Deviation registers](https://theoryzhenkov.github.io/SPECial/L1-divergence/)
 
 An intentional, lasting difference between spec and code goes in a `type: DEVIATION` register with a table of `Ref | Spec says | Reality | Rationale | Disposition` (`accepted`, `superseded`, `reconciled-into-spec`). The register depends on each spec it cites, so spec changes flag it. Bugs, missing features, and wrong specs are not deviations.
 

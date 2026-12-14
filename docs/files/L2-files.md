@@ -5,7 +5,7 @@ depends:
   - docs/files/L0-files#navigation-and-context@fda384ca74f9
   - docs/files/L0-files#project-structure@d3ce6f66e269
   - docs/files/L1-files#scope@5f6d181f1aff
-  - docs/files/L1-files-typed#type@ed47c892e66c
+  - docs/files/L1-files-typed#type@0679fa9b5a8f
   - docs/files/L1-files-typed#lifecycle@7bffea9369fb
 dependents:
   - docs/files/L3-files-hashing

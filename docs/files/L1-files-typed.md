@@ -8,7 +8,7 @@ context:
   - docs/files/L2-files#type-lifecycle-encoding
 dependents:
   - docs/files/L2-files
-  - docs/L0-divergence
+  - docs/L1-divergence
   - docs/L3-agent-reference
 ---
 
@@ -62,7 +62,7 @@ The type set is open — any uppercase string is valid. The following types are 
 
 When a type has a default lifecycle, that default applies unless overridden by an explicit `lifecycle` field. Custom types default to `permanent`.
 
-`DEVIATION` is the one recommended type that defaults to `permanent` — a deviation is a durable fact about the system, not temporary work. Deviation registers are covered in [Divergence](../L0-divergence.md).
+`DEVIATION` is the one recommended type that defaults to `permanent` — a deviation is a durable fact about the system, not temporary work. Deviation registers are covered in [L1-divergence](../L1-divergence.md).
 
 Type can also be encoded in [file naming](L2-files.md#type-lifecycle-encoding) via a filename prefix or directory segment. Frontmatter is the source of truth.
 

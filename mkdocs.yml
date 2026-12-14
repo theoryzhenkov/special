@@ -57,5 +57,6 @@ nav:
   - Documentation Style Rules: L1-documentation-style.md
   - Tooling: L0-tooling.md
   - Divergence: L0-divergence.md
+  - Deviation Registers: L1-divergence.md
   - Agent Reference Sentinel: L3-agent-reference.md
   - Agent Setup: L1-agent-setup.md

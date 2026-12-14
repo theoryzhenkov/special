@@ -13,6 +13,7 @@ dependents:
   - docs/L0-tooling
   - docs/L3-agent-reference
   - docs/L1-documentation-style
+  - docs/L1-divergence
 ---
 
 # File contracts

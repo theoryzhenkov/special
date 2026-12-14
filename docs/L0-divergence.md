@@ -2,10 +2,9 @@
 scope: L0
 summary: "Recording divergences between spec and implementation"
 depends:
-  - docs/files/L1-files-typed#type@ed47c892e66c
   - docs/files/L1-files-assertions#realization@c3c2ba1de2c7
-  - docs/files/L2-files-assertions#assertion-ids@4256bda5bd69
 dependents:
+  - docs/L1-divergence
   - docs/L3-agent-reference
 ---
 
@@ -27,63 +26,6 @@ A deviation is a recorded, intentional divergence between a specification claim 
 
 A deviation is the case where the code is *deliberately* not what the spec says, and both are kept: the spec states the intended design, the register records the standing exception and its rationale.
 
-## 2. The DEVIATION type {#deviation-type}
+## 2. How deviations are recorded {#recording}
 
-A deviation register is a SPECial file with `type: DEVIATION`. Unlike other recommended types, `DEVIATION` defaults to the `permanent` [lifecycle](files/L1-files-typed.md#lifecycle) — a deviation is a durable fact about the system, not temporary work. A register is therefore a living document: it grows as new divergences are accepted and shrinks as old ones are reconciled back into the spec.
-
-A `DEVIATION` file carries no [`status`](files/L1-files-typed.md#status) field. The per-entry `disposition` column (below) serves the same purpose at the row level.
-
-## 3. Deviation tables {#deviation-tables}
-
-Deviations are declared in the register body as Markdown tables under a heading containing the word "Deviations". A register may have multiple deviation sections (e.g., one per domain).
-
-### 3.1. Table schema {#table-schema}
-
-| Column        | Required | Description                                                                  |
-| ------------- | -------- | ---------------------------------------------------------------------------- |
-| `Ref`         | yes      | The spec claim being diverged from: `path#assertion-id` or `path#section`.   |
-| `Spec says`   | yes      | What the specification requires (quoted or paraphrased).                     |
-| `Reality`     | yes      | What the implementation actually does.                                      |
-| `Rationale`   | yes      | Why the divergence is intentional and acceptable.                            |
-| `Disposition` | no       | `accepted` (default) \| `superseded` \| `reconciled-into-spec`.             |
-
-Example:
-
-```markdown
-### Deviations
-
-| Ref                              | Spec says                | Reality                | Rationale                         | Disposition |
-| -------------------------------- | ------------------------ | ---------------------- | --------------------------------- | ----------- |
-| docs/auth/L1-auth#token-fields   | Tokens carry `signature` | Tokens carry `mac`     | Legacy clients validate MAC only  | accepted    |
-| docs/auth/L1-auth#expiry-window  | 15-minute expiry         | 60-minute expiry       | Mobile client refresh constraints | accepted    |
-```
-
-### 3.2. Referencing spec claims {#referencing-spec-claims}
-
-`Ref` points at the precise spec claim being diverged from. When the claim is an [assertion](files/L2-files-assertions.md#assertion-ids), use its qualified ID: `docs/auth/L1-auth#token-fields`. When it is a prose section, use the path and the section's anchor: `docs/auth/L2-auth-flow#token-issuance`.
-
-## 4. Staleness integration {#staleness-integration}
-
-A deviation register declares every spec it references as a `depends` entry. This is what makes divergences visible from the spec: each referenced spec lists the register among its `dependents`, and the staleness rule applies normally — when a referenced spec section changes, its hash no longer matches the register's `seen`, and the register is flagged for re-verification.
-
-```yaml
-# docs/deviations.md
----
-type: DEVIATION
-scope: L0
-summary: "Recorded divergences between spec and implementation"
-depends:
-  - docs/auth/L1-auth#assertions@3c8e0b91d4f7
----
-```
-
-Reviewing a flagged register means checking each deviation against the changed spec:
-
-- If the spec changed such that the divergence no longer exists, set the row's `Disposition` to `reconciled-into-spec` (and, ideally, remove the row once reconciled).
-- If the divergence still holds, update the entry's `seen` to the spec's current hash.
-
-A change to code that makes a recorded divergence inaccurate (e.g., the implementation catches up to the spec) is **not** automatically detected — code is not part of the staleness graph, the same limitation that applies to [realization](files/L1-files-assertions.md#realization). Reconciliation there is manual, recorded via the `Disposition` column. A referenced spec's [`code`](files/L1-files.md#code) globs give tooling a hint: code that changed after the register did is worth checking against its rows.
-
-## 5. Organization {#organization}
-
-A project may keep a single global register, one register per domain, or one file per deviation. A single register with a table is the lightest form and mirrors the [assertion table](files/L1-files-assertions.md) convention; per-domain registers give finer staleness granularity. Choose one and stay consistent.
+Deviations live in registers: `DEVIATION`-typed files with one table row per divergence, giving the spec claim, what the spec says, what the code does, why, and the row's disposition. A register depends on the specs it cites, so a spec change flags the register for review, and the spec in turn lists the register among its `dependents`. The register contract is in [L1-divergence](L1-divergence.md).

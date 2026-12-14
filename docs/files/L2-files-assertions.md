@@ -9,7 +9,7 @@ depends:
     seen: 3401ae0b2485
 dependents:
   - docs/L0-tooling
-  - docs/L0-divergence
+  - docs/L1-divergence
   - docs/L3-agent-reference
 ---
 

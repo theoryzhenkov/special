@@ -24,7 +24,7 @@ Part of the standard is impractical without tooling: nobody normalizes and hashe
 - Detecting stale files by comparing `seen` hashes with current [content hashes](files/L2-files.md#content-hashes), and updating `seen` after a review
 - Keeping the dependency graph consistent (matching `depends` / `dependents` edges)
 - Reporting [assertion coverage](files/L1-files-assertions.md) — the [realization](files/L1-files-assertions.md#realization) signal
-- Indexing [deviation registers](L0-divergence.md) and surfacing a spec's recorded divergences
+- Indexing [deviation registers](L1-divergence.md) and surfacing a spec's recorded divergences
 - Validating domain/subdomain encoding (directory vs filename agreement)
 - Reporting code under a spec's [`code`](files/L1-files.md#code) globs that changed after the spec last did
 

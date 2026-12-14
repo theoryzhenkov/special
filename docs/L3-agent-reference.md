@@ -4,13 +4,14 @@ summary: "Sentinel for the agent card and reference in assets/ — flags them wh
 depends:
   - docs/files/L0-files@3098ee021a05
   - docs/files/L1-files@5f9f4f0a9b87
-  - docs/files/L1-files-typed@dbd5be717d1e
+  - docs/files/L1-files-typed@7cfdf7030f12
   - docs/files/L2-files@0a9eb6d2f958
   - docs/files/L1-files-assertions@b21c65629be2
   - docs/files/L2-files-assertions@9eb60c864634
   - docs/L0-documentation-style@8f55a45a2b8a
-  - docs/L0-tooling@7ee7ec63c202
-  - docs/L0-divergence@0192cbd481f6
+  - docs/L0-tooling@2406e3e0060b
+  - docs/L0-divergence@7155158285da
+  - docs/L1-divergence@55576d2ec0cc
   - docs/L1-documentation-style@0cdae9434bb3
   - docs/files/L3-files-hashing#test-vectors@c37eae3a41a6
 dependents:
