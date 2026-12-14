@@ -2,7 +2,7 @@
 scope: L0
 summary: "What the SPECial CLI is for: the checks and queries that are impractical by hand"
 depends:
-  - docs/files/L0-files@3098ee021a05
+  - docs/files/L0-files#project-structure@d3ce6f66e269
   - docs/files/L1-files@931afda30d69
   - docs/files/L1-files-typed@bcb9a4381468
   - docs/files/L2-files@928004d5bdd2

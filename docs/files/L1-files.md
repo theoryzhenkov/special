@@ -2,7 +2,7 @@
 scope: L1
 summary: "Frontmatter schema, dependency edges, and hash-based staleness contracts"
 depends:
-  - docs/files/L0-files@3098ee021a05
+  - docs/files/L0-files#approach@1392bbdacfe1
 context:
   - docs/files/L2-files#path-resolution
 dependents:
