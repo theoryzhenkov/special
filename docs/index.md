@@ -74,7 +74,7 @@ Add the matching `dependents` entry in `docs/auth/L0-auth.md` pointing back to `
 
 The full standard is covered across its L0 and L1 documents. [Files](files/L0-files.md) explains why SPECial files carry metadata. [File contracts](files/L1-files.md) defines the frontmatter schema and staleness invariants. [File structure](files/L2-files.md) covers naming, domain structure, configuration, and path resolution. [Documentation style](L0-documentation-style.md) covers writing conventions for the file bodies themselves.
 
-To make specs testable, see [Assertions](files/L1-files-assertions.md) — the per-section requirement for declaring verifiable claims and linking them to tests; assertion coverage is also how SPECial tracks [realization](files/L1-files-assertions.md#5-realization). To record intentional divergences between spec and implementation, see [Divergence](L0-divergence.md). For AI agent integration, see [Agent setup](agent-setup.md).
+To make specs testable, see [Assertions](files/L1-files-assertions.md) — the per-section requirement for declaring verifiable claims and linking them to tests; assertion coverage is also how SPECial tracks [realization](files/L1-files-assertions.md#5-realization). To record intentional divergences between spec and implementation, see [Divergence](L0-divergence.md). For AI agent integration, see [Agent setup](L1-agent-setup.md).
 
 ---
 

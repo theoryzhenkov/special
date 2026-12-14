@@ -4,7 +4,7 @@ summary: "Why SPECial files carry metadata — staleness, navigation, context bu
 modified: 2026-06-27
 reviewed: 2026-06-27
 depends:
-  - path: index
+  - path: docs/index
 dependents:
   - docs/files/L1-files
   - docs/files/L2-files

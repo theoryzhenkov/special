@@ -4,7 +4,7 @@ summary: "Frontmatter schema and staleness contracts"
 modified: 2026-06-27
 reviewed: 2026-06-27
 depends:
-  - path: index
+  - path: docs/index
   - path: docs/files/L0-files
 dependents:
   - docs/files/L1-files-assertions

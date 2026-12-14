@@ -1,3 +1,12 @@
+---
+scope: L1
+summary: "How to install the SPECial agent reference for AI agents"
+modified: 2026-12-14
+reviewed: 2026-12-14
+depends:
+  - path: docs/L3-agent-reference
+---
+
 # Agent Setup
 
 SPECial provides a downloadable reference file that gives AI agents the context they need to work with SPECial-documented projects.

@@ -4,7 +4,7 @@ summary: "Assertions contract — the per-section requirement, complete coverage
 modified: 2026-06-27
 reviewed: 2026-06-27
 depends:
-  - path: index
+  - path: docs/index
   - path: docs/files/L0-files
   - path: docs/files/L1-files
     section: "1.1.1. Scope"

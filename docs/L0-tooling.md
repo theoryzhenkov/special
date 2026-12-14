@@ -4,7 +4,7 @@ summary: "SPECial CLI overview"
 modified: 2026-06-27
 reviewed: 2026-06-27
 depends:
-  - path: index
+  - path: docs/index
   - path: docs/files/L0-files
   - path: docs/files/L1-files
   - path: docs/files/L2-files

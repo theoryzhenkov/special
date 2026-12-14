@@ -4,7 +4,7 @@ summary: "Sentinel for assets/special.md — tracks when the agent reference nee
 modified: 2026-06-27
 reviewed: 2026-06-27
 depends:
-  - path: index
+  - path: docs/index
   - path: docs/files/L0-files
   - path: docs/files/L1-files
   - path: docs/files/L2-files
@@ -13,6 +13,8 @@ depends:
   - path: docs/L0-documentation-style
   - path: docs/L0-tooling
   - path: docs/L0-divergence
+dependents:
+  - docs/L1-agent-setup
 ---
 
 # Agent reference sentinel

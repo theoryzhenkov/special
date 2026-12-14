@@ -4,7 +4,7 @@ summary: "SPECial style guide"
 modified: 2026-03-16
 reviewed: 2026-06-27
 depends:
-  - path: index
+  - path: docs/index
 dependents:
   - docs/L3-agent-reference
 ---
