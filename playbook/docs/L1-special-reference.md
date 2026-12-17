@@ -1,11 +1,13 @@
 ---
 scope: L1
-summary: "SPECial v0.2 full reference: task recipes, shell queries, frontmatter, scopes, @seen staleness, assertions, typed docs, deviations, and writing rules."
+summary: "SPECial v0.2 full reference: task recipes, CLI and shell queries, frontmatter, scopes, @seen staleness, assertions, typed docs, deviations, and writing rules."
+modified: 2026-12-18
+reviewed: 2026-12-18
 ---
 
 # SPECial — agent reference (v0.2)
 
-The full reference behind the [agent card](L0-special.md). It opens with task recipes and shell queries, then summarizes each part of the standard with a link to the complete text. Load the section you need, not the whole file.
+The full reference behind the [agent card](L0-special.md). It opens with task recipes and CLI/shell queries, then summarizes each part of the standard with a link to the complete text. Load the section you need, not the whole file.
 
 ## 1. Task recipes {#recipes}
 
@@ -19,9 +21,11 @@ The full reference behind the [agent card](L0-special.md). It opens with task re
 
 **Find that code and spec disagree.** Decide which is wrong. Code wrong: fix the code. Spec wrong: fix the spec and verify its dependents. Both intentionally kept: add a row to a `DEVIATION` register (§9).
 
-## 2. Shell queries {#queries}
+## 2. CLI and shell queries {#queries}
 
-Until the SPECial CLI exists, these cover the [navigation queries](https://theoryzhenkov.github.io/SPECial/files/L2-files/#queries) that don't need a graph walk. They use grep, sed, awk, perl, and shasum.
+When the `special` CLI is installed, use its single-word commands (`--json` for structured output): `special ls [dir…] [--scope S] [--type T] [--code <path>…]`, `special read <target…> [--depth N] [--paths] [--meta]`, `special check [--strict] [--no-coverage]`, `special stale [--diff]`, `special review <path…> [--only <target>…]`, `special dependents <target>`, `special assertions [--uncovered]`, `special hash <target>`.
+
+Without the CLI, these shell one-liners cover the [navigation queries](https://theoryzhenkov.github.io/SPECial/files/L2-files/#queries) that don't need a graph walk (using grep, sed, awk, perl, and shasum):
 
 ```sh
 # summaries, narrowed by directory and scope glob

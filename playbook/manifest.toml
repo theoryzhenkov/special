@@ -8,4 +8,4 @@ when = "Working in a repo with special.conf.toml, orienting in SPECial docs, che
 
 [[triggers]]
 doc = "L1-special-reference"
-when = "Authoring or editing SPECial v0.2 frontmatter, @seen content hashes, assertions, deviation registers, typed/ephemeral docs, or running shell queries"
+when = "Authoring or editing SPECial v0.2 frontmatter, @seen content hashes, assertions, deviation registers, typed/ephemeral docs, or running special CLI / shell queries"
