@@ -9,7 +9,7 @@ name: Publish Playbook Bundle
 
 on:
   push:
-    branches: [main, special-0.2]
+    branches: [main]
     paths:
       - "playbook/**"
       - ".github/workflows/playbook.yml"

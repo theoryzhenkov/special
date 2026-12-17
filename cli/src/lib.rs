@@ -78,6 +78,9 @@ pub enum Commands {
         /// Show unified diff of each stale target since its recorded `seen` hash.
         #[arg(long)]
         diff: bool,
+        /// Also report advisory VCS code drift for files matching spec `code` globs.
+        #[arg(long)]
+        code: bool,
         /// Optional spec files to inspect.
         paths: Vec<String>,
     },
@@ -96,6 +99,14 @@ pub enum Commands {
     Dependents {
         /// Target as `path` or `path#id`.
         target: String,
+    },
+    /// List standing rows from `type: DEVIATION` registers, optionally filtered by target.
+    Deviations {
+        /// Include superseded and reconciled-into-spec rows as well as accepted ones.
+        #[arg(long)]
+        all: bool,
+        /// Optional spec targets (`path` or `path#id`) to filter `Ref` by.
+        targets: Vec<String>,
     },
     /// List assertions, severities, and linked test coverage.
     Assertions {
@@ -121,6 +132,7 @@ impl Commands {
             Commands::Stale { .. } => "stale",
             Commands::Review { .. } => "review",
             Commands::Dependents { .. } => "dependents",
+            Commands::Deviations { .. } => "deviations",
             Commands::Assertions { .. } => "assertions",
             Commands::Hash { .. } => "hash",
         }
@@ -236,14 +248,17 @@ fn dispatch(cli: Cli, cwd: &Path) -> Result<CommandOutput, CliError> {
             };
             commands::cmd_check(&mut project, &opts, cli.json)
         }
-        Commands::Stale { diff, paths } => {
-            commands::cmd_stale(&mut project, &paths, diff, cli.json)
+        Commands::Stale { diff, code, paths } => {
+            commands::cmd_stale(&mut project, &paths, diff, code, cli.json)
         }
         Commands::Review { all, only, paths } => {
             commands::cmd_review(&mut project, &paths, &only, all, cli.json)
         }
         Commands::Dependents { target } => {
             commands::cmd_dependents(&mut project, &target, cli.json)
+        }
+        Commands::Deviations { all, targets } => {
+            commands::cmd_deviations(&project, &targets, all, cli.json)
         }
         Commands::Assertions { uncovered, paths } => {
             commands::cmd_assertions(&project, &paths, uncovered, cli.json)

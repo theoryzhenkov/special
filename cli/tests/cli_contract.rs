@@ -544,3 +544,85 @@ fn remaining_check_rules_and_review_flags() {
     assert_eq!(all_code, 0);
     assert!(all_out.contains("docs/auth/L1-auth#details"));
 }
+
+// spec: docs/L1-tooling#deviations-query
+#[test]
+fn deviations_query_filters_standing_and_target_rows() {
+    let dir = make_sample_project();
+    let r = dir.path();
+    let auth_hash = run(r, &["hash", "docs/auth/L1-auth#assertions"])
+        .0
+        .trim()
+        .to_string();
+
+    write_file(
+        r,
+        "docs/DEVIATION-L1-dev.md",
+        &format!(
+            "---\ntype: DEVIATION\nscope: L1\nsummary: \"Deviations\"\ndepends:\n  - docs/auth/L1-auth#assertions@{auth_hash}\n---\n## Deviations\n| Ref | Spec says | Reality | Rationale | Disposition |\n| --- | --- | --- | --- | --- |\n| docs/auth/L1-auth#token-fields | signature | mac | legacy clients | accepted |\n| docs/auth/L1-auth#audit-log | log warns | silent | old daemon | reconciled-into-spec |\n"
+        ),
+    );
+
+    // Default returns only standing (accepted) deviations
+    let (out, _, code) = run(r, &["deviations", "docs/auth/L1-auth", "--json"]);
+    assert_eq!(code, 0);
+    let parsed: Value = serde_json::from_str(&out).unwrap();
+    let rows = parsed["deviations"].as_array().unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["ref"], "docs/auth/L1-auth#token-fields");
+    assert_eq!(rows[0]["reality"], "mac");
+
+    // --all includes reconciled-into-spec
+    let (all_out, _, all_code) = run(r, &["deviations", "--all", "--json"]);
+    assert_eq!(all_code, 0);
+    let all_parsed: Value = serde_json::from_str(&all_out).unwrap();
+    assert_eq!(all_parsed["deviations"].as_array().unwrap().len(), 2);
+
+    // Non-matching target returns empty
+    let (none_out, _, none_code) = run(r, &["deviations", "docs/auth/L0-auth"]);
+    assert_eq!(none_code, 0);
+    assert!(none_out.is_empty());
+}
+
+#[test]
+fn stale_code_reports_advisory_vcs_drift() {
+    let dir = make_sample_project();
+    let r = dir.path();
+    write_file(r, "src/auth/token.py", "def issue(): return 1\n");
+
+    let git_ok = Command::new("git")
+        .current_dir(r)
+        .args(["init", "-q"])
+        .status()
+        .is_ok_and(|s| s.success());
+    if !git_ok {
+        return;
+    }
+    let _ = Command::new("git")
+        .current_dir(r)
+        .args(["config", "user.email", "test@example.com"])
+        .status();
+    let _ = Command::new("git")
+        .current_dir(r)
+        .args(["config", "user.name", "Test"])
+        .status();
+    let _ = Command::new("git")
+        .current_dir(r)
+        .args(["add", "."])
+        .status();
+    let _ = Command::new("git")
+        .current_dir(r)
+        .args(["commit", "-q", "-m", "baseline"])
+        .status();
+
+    // Modify code file in working tree without touching spec
+    write_file(r, "src/auth/token.py", "def issue(): return 2\n");
+
+    let (out, _, code) = run(r, &["stale", "--code", "--json"]);
+    assert_eq!(code, 0);
+    let parsed: Value = serde_json::from_str(&out).unwrap();
+    let drift = parsed["code_drift"].as_array().unwrap();
+    assert_eq!(drift.len(), 1);
+    assert_eq!(drift[0]["file"], "docs/auth/L1-auth");
+    assert_eq!(drift[0]["code_file"], "src/auth/token.py");
+}

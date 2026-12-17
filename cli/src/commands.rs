@@ -6,7 +6,7 @@ use crate::hash;
 use crate::model::Target;
 use crate::project::Project;
 use crate::review::{self, ReviewChange};
-use crate::vcs::{self, DiffOutcome};
+use crate::vcs::{self, CodeDrift, DiffOutcome};
 use serde::Serialize;
 use std::collections::{HashSet, VecDeque};
 
@@ -425,12 +425,17 @@ struct StaleJson {
     schema: u32,
     command: &'static str,
     stale: Vec<StaleEntry>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    code_drift: Option<Vec<CodeDrift>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    code_drift_unavailable: Option<String>,
 }
 
 pub fn cmd_stale(
     project: &mut Project,
     paths: &[String],
     with_diff: bool,
+    with_code: bool,
     json: bool,
 ) -> Result<CommandOutput, CliError> {
     let selected: Vec<String> = if paths.is_empty() {
@@ -448,6 +453,9 @@ pub fn cmd_stale(
     };
 
     let mut stale_list = Vec::new();
+    let mut code_drift_list = Vec::new();
+    let mut code_drift_unavail: Option<String> = None;
+
     for path in selected {
         let doc = project.docs.get(&path).unwrap().clone();
         for dep in &doc.depends {
@@ -485,6 +493,17 @@ pub fn cmd_stale(
                 diff_unavailable,
             });
         }
+
+        if with_code && !doc.code.is_empty() {
+            match vcs::code_drift_for_spec(&project.config.project_root, &doc.path, &doc.code) {
+                Ok(entries) => code_drift_list.extend(entries),
+                Err(reason) => {
+                    if code_drift_unavail.is_none() {
+                        code_drift_unavail = Some(reason);
+                    }
+                }
+            }
+        }
     }
 
     if json {
@@ -492,6 +511,12 @@ pub fn cmd_stale(
             schema: JSON_SCHEMA,
             command: "stale",
             stale: stale_list,
+            code_drift: if with_code {
+                Some(code_drift_list)
+            } else {
+                None
+            },
+            code_drift_unavailable: code_drift_unavail,
         })?));
     }
 
@@ -514,6 +539,120 @@ pub fn cmd_stale(
         } else if let Some(ref reason) = item.diff_unavailable {
             out.push_str(&format!("  (diff unavailable: {reason})\n"));
         }
+    }
+    for d in &code_drift_list {
+        out.push_str(&format!(
+            "code-drift\t{}\t{}\t{}\n",
+            d.file, d.code_file, d.reason
+        ));
+    }
+    if let Some(ref reason) = code_drift_unavail {
+        out.push_str(&format!("code-drift\tunavailable\t{reason}\n"));
+    }
+    Ok(ok_out(out))
+}
+
+// ---------------------------------------------------------------------------
+// deviations
+// ---------------------------------------------------------------------------
+
+#[derive(Serialize)]
+struct DeviationItem {
+    register: String,
+    line: usize,
+    #[serde(rename = "ref")]
+    reference: String,
+    spec_says: String,
+    reality: String,
+    rationale: String,
+    disposition: String,
+}
+
+#[derive(Serialize)]
+struct DeviationsJson {
+    schema: u32,
+    command: &'static str,
+    deviations: Vec<DeviationItem>,
+}
+
+pub fn cmd_deviations(
+    project: &Project,
+    raw_targets: &[String],
+    include_all: bool,
+    json: bool,
+) -> Result<CommandOutput, CliError> {
+    let filters: Vec<Target> = raw_targets
+        .iter()
+        .map(|raw| {
+            Target::parse(raw).ok_or_else(|| CliError::Usage(format!("invalid target `{raw}`")))
+        })
+        .collect::<Result<_, _>>()?;
+
+    let mut items = Vec::new();
+    for doc in project.docs.values() {
+        if !doc
+            .doc_type
+            .as_deref()
+            .is_some_and(|t| t.eq_ignore_ascii_case("DEVIATION"))
+        {
+            continue;
+        }
+        for row in &doc.deviations {
+            let disp = row
+                .disposition
+                .clone()
+                .unwrap_or_else(|| "accepted".to_string());
+            if !include_all && disp != "accepted" {
+                continue;
+            }
+            if !filters.is_empty() {
+                let Some(ref_t) = Target::parse(&row.reference) else {
+                    continue;
+                };
+                let matches = filters.iter().any(|f| {
+                    if f.path != ref_t.path {
+                        return false;
+                    }
+                    match &f.section {
+                        None => true,
+                        Some(sec) => ref_t.section.as_deref() == Some(sec.as_str()),
+                    }
+                });
+                if !matches {
+                    continue;
+                }
+            }
+            items.push(DeviationItem {
+                register: doc.path.clone(),
+                line: row.line,
+                reference: row.reference.clone(),
+                spec_says: row.spec_says.clone(),
+                reality: row.reality.clone(),
+                rationale: row.rationale.clone(),
+                disposition: disp,
+            });
+        }
+    }
+
+    if json {
+        return Ok(ok_out(to_json(&DeviationsJson {
+            schema: JSON_SCHEMA,
+            command: "deviations",
+            deviations: items,
+        })?));
+    }
+
+    let mut out = String::new();
+    for item in &items {
+        out.push_str(&format!(
+            "{}\t{}\t{}\t{} (vs {}) — {}\n",
+            item.register,
+            item.reference,
+            item.disposition,
+            item.reality,
+            item.spec_says,
+            item.rationale
+        ));
     }
     Ok(ok_out(out))
 }

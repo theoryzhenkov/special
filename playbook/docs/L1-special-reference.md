@@ -23,7 +23,7 @@ The full reference behind the [agent card](L0-special.md). It opens with task re
 
 ## 2. CLI and shell queries {#queries}
 
-When the `special` CLI is installed, use its single-word commands (`--json` for structured output): `special ls [dir…] [--scope S] [--type T] [--code <path>…]`, `special read <target…> [--depth N] [--paths] [--meta]`, `special check [--strict] [--no-coverage]`, `special stale [--diff]`, `special review <path…> [--only <target>…]`, `special dependents <target>`, `special assertions [--uncovered]`, `special hash <target>`.
+When the `special` CLI is installed, use its single-word commands (`--json` for structured output): `special ls [dir…] [--scope S] [--type T] [--code <path>…]`, `special read <target…> [--depth N] [--paths] [--meta]`, `special check [--strict] [--no-coverage]`, `special stale [--diff] [--code]`, `special review <path…> [--only <target>…]`, `special dependents <target>`, `special deviations [--all] [target…]`, `special assertions [--uncovered]`, `special hash <target>`.
 
 Without the CLI, these shell one-liners cover the [navigation queries](https://theoryzhenkov.github.io/SPECial/files/L2-files/#queries) that don't need a graph walk (using grep, sed, awk, perl, and shasum):
 

@@ -86,6 +86,9 @@ pub struct Assertion {
 #[derive(Debug, Clone)]
 pub struct DeviationRow {
     pub reference: String,
+    pub spec_says: String,
+    pub reality: String,
+    pub rationale: String,
     pub disposition: Option<String>,
     /// 1-based line number in the file.
     pub line: usize,
@@ -378,10 +381,11 @@ fn parse_deviation_rows(body: &str, body_start_line: usize) -> Vec<DeviationRow>
                 .map(|c| c.to_lowercase())
                 .collect();
             let ref_col = headers.iter().position(|h| h == "ref");
+            let spec_col = headers.iter().position(|h| h == "spec says");
+            let real_col = headers.iter().position(|h| h == "reality");
+            let rat_col = headers.iter().position(|h| h == "rationale");
             let disp_col = headers.iter().position(|h| h == "disposition");
-            let is_dev_table = ref_col.is_some()
-                && headers.iter().any(|h| h == "spec says")
-                && headers.iter().any(|h| h == "reality");
+            let is_dev_table = ref_col.is_some() && spec_col.is_some() && real_col.is_some();
 
             if is_dev_table && i + 1 < lines.len() && lines[i + 1].trim().starts_with('|') {
                 let r_idx = ref_col.unwrap();
@@ -395,12 +399,20 @@ fn parse_deviation_rows(body: &str, body_start_line: usize) -> Vec<DeviationRow>
                     if let Some(ref_val) = cells.get(r_idx) {
                         let cleaned_ref = ref_val.trim().trim_matches('`').to_string();
                         if !cleaned_ref.is_empty() {
+                            let cell_at = |opt: Option<usize>| {
+                                opt.and_then(|idx| cells.get(idx))
+                                    .map(|s| s.trim().to_string())
+                                    .unwrap_or_default()
+                            };
                             let disp = disp_col
                                 .and_then(|d| cells.get(d))
                                 .map(|s| s.trim().trim_matches('`').to_string())
                                 .filter(|s| !s.is_empty());
                             rows.push(DeviationRow {
                                 reference: cleaned_ref,
+                                spec_says: cell_at(spec_col),
+                                reality: cell_at(real_col),
+                                rationale: cell_at(rat_col),
                                 disposition: disp,
                                 line: body_start_line + i,
                             });
