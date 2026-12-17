@@ -2,6 +2,8 @@ schema = 1
 id = "special"
 description = "SPECial v0.2 documentation standard, agent card, full reference, and /special-spec command"
 
+prompt_rule = "When a project has `special.conf.toml`, follow SPECial v0.2 (`{{AGENT_HOME}}/docs/special/L0-special.md`): flag code/spec divergence and ask whether to update code or spec, keep `@seen` hashes current, and verify with `special check` when available."
+
 [[triggers]]
 doc = "L0-special"
 when = "Working in a repo with special.conf.toml, orienting in SPECial docs, checking staleness, or deciding how specs and code relate"
