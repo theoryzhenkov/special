@@ -24,4 +24,4 @@ Part of the standard is impractical without tooling: nobody normalizes and hashe
 - Reporting code under a spec's [`code`](files/L1-files.md#code) globs that changed after the spec last did
 
 !!! note
-    The CLI is not implemented yet. Its contract is [L1-tooling](L1-tooling.md).
+    The CLI lives in `cli/` (Rust binary `special`). Its contract is [L1-tooling](L1-tooling.md).

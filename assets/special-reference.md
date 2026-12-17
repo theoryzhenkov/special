@@ -14,9 +14,11 @@ The full reference behind the [agent card](https://theoryzhenkov.github.io/SPECi
 
 **Find that code and spec disagree.** Decide which is wrong. Code wrong: fix the code. Spec wrong: fix the spec and verify its dependents. Both intentionally kept: add a row to a `DEVIATION` register (§9).
 
-## 2. Shell queries {#queries}
+## 2. CLI and shell queries {#queries}
 
-Until the SPECial CLI exists, these cover the [navigation queries](https://theoryzhenkov.github.io/SPECial/files/L2-files/#queries) that don't need a graph walk. They use grep, sed, awk, perl, and shasum.
+When the `special` CLI is installed, use its single-word commands (`--json` for structured output): `special ls [dir…] [--scope S] [--type T] [--code <path>…]`, `special read <target…> [--depth N] [--paths] [--meta]`, `special check [--strict] [--no-coverage]`, `special stale [--diff]`, `special review <path…> [--only <target>…]`, `special dependents <target>`, `special assertions [--uncovered]`, `special hash <target>`.
+
+Without the CLI, these shell one-liners cover the [navigation queries](https://theoryzhenkov.github.io/SPECial/files/L2-files/#queries) that don't need a graph walk (using grep, sed, awk, perl, and shasum):
 
 ```sh
 # summaries, narrowed by directory and scope glob

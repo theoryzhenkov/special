@@ -2,7 +2,7 @@
 scope: L1
 summary: "SPECial CLI contract: invocation, single-word commands, checks, coverage, review, and JSON output"
 depends:
-  - docs/L0-tooling@a1ac6ff70783
+  - docs/L0-tooling@3b01d4ebf0a4
   - docs/files/L1-files#assertions@3645b330baac
   - docs/files/L1-files#depends@3401ae0b2485
   - docs/files/L1-files#staleness@7ede25dfb647
