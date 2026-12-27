@@ -2,23 +2,26 @@
   description = "SPECial specification standard and CLI";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    theor-project = {
+      url = "github:theoryzhenkov/repo.nix_project";
+      # It puts this CLI in every dev shell. Here that is the checkout itself.
+      inputs.special.follows = "";
+    };
+    # Declared so that a flake using this one can override it.
+    nixpkgs.follows = "theor-project/nixpkgs";
   };
 
   outputs =
-    { self, nixpkgs }:
-    let
-      systems = [
-        "aarch64-darwin"
-        "x86_64-darwin"
-        "aarch64-linux"
-        "x86_64-linux"
+    { self, theor-project, ... }:
+    theor-project.lib.mkProject {
+      inherit self;
+      families = [
+        "rust"
+        "python"
       ];
-      forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
-    in
-    {
-      packages = forAllSystems (
-        pkgs:
+
+      perSystem =
+        { pkgs, ... }:
         let
           special = pkgs.rustPlatform.buildRustPackage {
             pname = "special";
@@ -33,36 +36,10 @@
               mainProgram = "special";
             };
           };
-        in
-        {
-          inherit special;
-          default = special;
-        }
-      );
-
-      apps = forAllSystems (
-        pkgs:
-        let
-          pkg = self.packages.${pkgs.stdenv.hostPlatform.system}.special;
           app = {
             type = "app";
-            program = pkgs.lib.getExe pkg;
+            program = pkgs.lib.getExe special;
           };
-        in
-        {
-          special = app;
-          default = app;
-        }
-      );
-
-      overlays.default = final: _prev: {
-        special = self.packages.${final.stdenv.hostPlatform.system}.special;
-      };
-
-      checks = forAllSystems (
-        pkgs:
-        let
-          special = self.packages.${pkgs.stdenv.hostPlatform.system}.special;
           repoSrc = pkgs.lib.fileset.toSource {
             root = ./.;
             fileset = pkgs.lib.fileset.unions [
@@ -73,30 +50,27 @@
           };
         in
         {
-          inherit special;
-          spec-check = pkgs.runCommand "special-spec-check" { } ''
-            cd ${repoSrc}
-            ${pkgs.lib.getExe special} check --no-coverage --strict
-            ${pkgs.lib.getExe special} check docs/L1-tooling docs/files/L3-files-hashing
-            touch $out
-          '';
-        }
-      );
-
-      devShells = forAllSystems (
-        pkgs:
-        {
-          default = pkgs.mkShell {
-            packages = with pkgs; [
-              cargo
-              clippy
-              git
-              rustc
-              rustfmt
-              uv
-            ];
+          packages = {
+            inherit special;
+            default = special;
           };
-        }
-      );
+          apps = {
+            special = app;
+            default = app;
+          };
+          checks = {
+            inherit special;
+            spec-check = pkgs.runCommand "special-spec-check" { } ''
+              cd ${repoSrc}
+              ${pkgs.lib.getExe special} check --no-coverage --strict
+              ${pkgs.lib.getExe special} check docs/L1-tooling docs/files/L3-files-hashing
+              touch $out
+            '';
+          };
+        };
+
+      flake.overlays.default = final: _prev: {
+        special = self.packages.${final.stdenv.hostPlatform.system}.special;
+      };
     };
 }

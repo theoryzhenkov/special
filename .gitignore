@@ -1,3 +1,6 @@
 site/
 .venv/
 cli/target/
+.direnv/
+.env
+result
