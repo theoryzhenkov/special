@@ -1,13 +1,13 @@
 schema = 1
 id = "special"
-description = "SPECial v0.2 documentation standard, agent card, full reference, and /special-spec command"
+description = "SPECial v0.3 link graph for docs and code: agent card and full reference"
 
-prompt_rule = "When a project has `special.conf.toml`, follow SPECial v0.2 (`{{AGENT_HOME}}/docs/special/L0-special.md`): flag code/spec divergence and ask whether to update code or spec, keep `@seen` hashes current, and verify with `special check` when available."
+prompt_rule = "When a project has `special.conf.toml`, follow SPECial v0.3 (`{{AGENT_HOME}}/docs/special/L0-special.md`): flag code/spec divergence and ask whether to update code or spec, run `special check` after edits, and run `special review` on a file only after verifying it against its changed targets."
 
 [[triggers]]
 doc = "L0-special"
-when = "Working in a repo with special.conf.toml, orienting in SPECial docs, checking staleness, or deciding how specs and code relate"
+when = "Working in a repo with special.conf.toml, orienting in its docs, clearing stale links, or deciding how specs and code relate"
 
 [[triggers]]
 doc = "L1-special-reference"
-when = "Authoring or editing SPECial v0.2 frontmatter, @seen content hashes, assertions, deviation registers, typed/ephemeral docs, or running special CLI / shell queries"
+when = "Authoring or editing SPECial v0.3 frontmatter links, `@special:` code markers and regions, `special.conf.toml` or profiles, or looking up `special` CLI flags and check rules"

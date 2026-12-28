@@ -1,22 +1,22 @@
 ---
 scope: L0
-summary: "SPECial v0.2 agent card: orienting via special.conf.toml, frontmatter, @seen staleness, assertions, and divergence."
-modified: 2026-12-18
-reviewed: 2026-12-18
+summary: "SPECial v0.3 agent card: orienting with special ls and read, linking docs and code, verifying stale links, and handling divergence."
 ---
 
-# SPECial — agent card (v0.2)
+# SPECial: agent card (v0.3)
 
-This project documents itself with [SPECial](https://theoryzhenkov.github.io/SPECial/). The card covers everyday work. Read [`L1-special-reference.md`](L1-special-reference.md) for field details, task recipes, and shell fallbacks when the `special` CLI is unavailable.
+A project with `special.conf.toml` links its docs and code with [SPECial](https://theoryzhenkov.github.io/SPECial/L0-special/). This card covers everyday work; [`L1-special-reference.md`](L1-special-reference.md) has the syntax, configuration, and check rules.
 
-**Orient.** `special.conf.toml` marks the project root: `root` is the entry file, `paths` the spec directories. List summaries before reading bodies (`special ls`, or `special ls --code <file>` when starting from code), then load the shallowest scope that answers the task: L0 why, L1 contracts, L2 structure and flows, L3 implementation. Use `special read <path> --depth 1` to bundle a file with its `depends` and `context`.
+**Orient.** List summaries before reading bodies: `special ls`, or `special ls --for <file>` to find the docs about a source file. Then read only what you need: `special read docs/auth/L1-auth#tokens` prints one section, and `--depth 1 --max-tokens 4000` adds the targets it links to within a budget. `--paths` shows the token cost first.
 
-**Frontmatter.** Required: `scope`, `summary`. `depends` entries (`path[#id][@seen]`) name what can make this file wrong; reverse dependencies are derived from `depends`, not stored. `context` is a reading list and `code` holds implementation globs; both are navigation only. Typed docs add `type`, `lifecycle`, `status`, `satisfies`. Paths are project-root-relative without `.md`; `#id` is an explicit `{#id}` heading anchor or an assertion ID.
+**Addresses.** `path` is a whole file and `path#id` a part of it. Paths are relative to the project root, and Markdown paths drop `.md`. An `id` is a heading anchor (`## Tokens {#tokens}`) or a region between `@special:start <id>` and `@special:end` comments, in code or Markdown.
 
-**Staleness.** `seen` is the content hash of the target when this file was last verified against it. Missing or different from the target's current hash: the file is potentially stale (`special stale --diff`). Verify it. If it still holds, run `special review <path>`; if not, fix the body first. There are no dates to bump.
+**Links.** In Markdown frontmatter, `depends` lists targets whose changes can make this file wrong, `see` lists further reading, and `code` holds globs of the files the doc governs. In code, a comment `@special: docs/auth/L1-auth#tokens@` links to a target. Point at the narrowest section that matters.
 
-**Editing a spec.** Depend on the narrowest section that can invalidate you, never on the root. Give every heading you reference a `{#id}` anchor. After an edit, find the files that went stale and verify each. Bodies open with a short abstract and put assertion tables before the prose; stay within the body size budget for the scope (root 1k, L0 2k, L1 3k, L2/L3 4k tokens).
+**Staleness.** `@<hash>` on a link records the target's content when someone last checked the two against each other. `depends` entries are always tracked; an inline link is tracked if it has an `@`. When the target changes, `special check` reports `stale-link`, and `--diff` shows what changed. Read the change, fix this side if it no longer holds, then run `special review <path>`. Running `review` without checking erases the warning. It never makes other links stale.
 
-**Assertions.** L1–L3 sections state testable rules in `| ID | Sev. | Assertion |` tables. Use them as acceptance criteria: write a test marked `# spec: path#id`, then implement. Every MUST needs a linked test.
+**After editing.** Run `special check`. Your edit may have made links to the changed text stale; `special ls --inbound <path>` lists the files that link to it. Verify each one.
 
-**Code that differs from its spec.** A bug: fix the code. A wrong spec: fix the spec. An intentional, lasting difference: record it in a `type: DEVIATION` register, and never write the exception into the spec.
+**When code and docs disagree.** Tell the user and ask which one to change. Don't pick silently, and don't stamp the link until they agree.
+
+**Conventions.** The project's profile decides which frontmatter fields, filename prefixes, and size budgets apply. Under `standard`, every doc needs `scope` and `summary`, and its filename starts with its scope: L0 why, L1 contracts, L2 structure, L3 implementation. Files matching the `ephemeral` globs (`**/eph/**`, `**/EPH-*` by default) are working notes that `ls` hides unless you pass `--all`.
