@@ -328,7 +328,7 @@ fn plan_frontmatter_edits(
                     ))
                 })?;
 
-                if old_seen.as_deref() == Some(resolved.hash.as_str()) {
+                if old_seen.as_deref() == Some(resolved.hash) {
                     continue;
                 }
 
@@ -341,7 +341,7 @@ fn plan_frontmatter_edits(
                     line: start + 1,
                     target: target.display(),
                     old_seen,
-                    new_seen: resolved.hash,
+                    new_seen: resolved.hash.to_string(),
                 });
             } else {
                 let mut path_val: Option<String> = None;
@@ -397,7 +397,7 @@ fn plan_frontmatter_edits(
                     ))
                 })?;
 
-                if old_seen.as_deref() == Some(resolved.hash.as_str()) {
+                if old_seen.as_deref() == Some(resolved.hash) {
                     continue;
                 }
 
@@ -429,7 +429,7 @@ fn plan_frontmatter_edits(
                     line: seen_line.unwrap_or(start) + 1,
                     target: target.display(),
                     old_seen,
-                    new_seen: resolved.hash,
+                    new_seen: resolved.hash.to_string(),
                 });
             }
         }
@@ -449,26 +449,11 @@ fn plan_inline_edits(
     only_set: &HashSet<Target>,
     changes: &mut Vec<ReviewChange>,
 ) -> Result<(), CliError> {
-    let mut fence: Option<(char, usize)> = None;
-    let fence_re = Regex::new(r"^ {0,3}(`{3,}|~{3,})(.*)$").expect("valid fence regex");
+    let mut fences = hash::Fences::default();
 
     for (idx, (line, _)) in lines.iter_mut().enumerate().skip(start_idx) {
         if is_doc {
-            if let Some((fch, flen)) = fence {
-                if let Some(caps) = fence_re.captures(line) {
-                    let marker = &caps[1];
-                    if marker.starts_with(fch) && marker.len() >= flen && caps[2].trim().is_empty()
-                    {
-                        fence = None;
-                    }
-                }
-                continue;
-            }
-            if let Some(caps) = fence_re.captures(line) {
-                let marker = &caps[1];
-                if let Some(ch) = marker.chars().next() {
-                    fence = Some((ch, marker.len()));
-                }
+            if fences.covers(line) {
                 continue;
             }
             if !line.contains("<!--") {
@@ -506,7 +491,7 @@ fn plan_inline_edits(
                     target.display()
                 ))
             })?;
-            if old_seen.as_deref() == Some(resolved.hash.as_str()) {
+            if old_seen.as_deref() == Some(resolved.hash) {
                 continue;
             }
             replacements.push((
@@ -518,7 +503,7 @@ fn plan_inline_edits(
                     line: idx + 1,
                     target: target.display(),
                     old_seen,
-                    new_seen: resolved.hash,
+                    new_seen: resolved.hash.to_string(),
                 },
             ));
         }

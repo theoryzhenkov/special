@@ -325,7 +325,18 @@ fn unindented_yaml_list_items_are_located_and_reviewed() {
 
 #[test]
 fn check_diff_resolves_git_history() {
+    check_diff_in_git("");
+}
+
+#[test]
+fn check_diff_works_in_a_subfolder_of_the_repository() {
+    check_diff_in_git("packages/app");
+}
+
+/// The project is in `folder` of a git repository.
+fn check_diff_in_git(folder: &str) {
     let tmp = TempDir::new().unwrap();
+    let project = tmp.path().join(folder);
     let git = |args: &[&str]| {
         let status = Command::new("git")
             .current_dir(tmp.path())
@@ -342,24 +353,24 @@ fn check_diff_resolves_git_history() {
     git(&["init", "-q"]);
     git(&["config", "commit.gpgsign", "false"]);
     write(
-        tmp.path(),
+        &project,
         "special.conf.toml",
         "version = \"0.3\"\npaths = [\"docs\"]\n",
     );
-    write(tmp.path(), "docs/base.md", "---\n---\nLine one.\n");
+    write(&project, "docs/base.md", "---\n---\nLine one.\n");
     write(
-        tmp.path(),
+        &project,
         "docs/child.md",
         "---\ndepends:\n  - docs/base\n---\nChild.\n",
     );
-    let (code, _) = run(tmp.path(), &["review", "--all"]);
+    let (code, _) = run(&project, &["review", "--all"]);
     assert_eq!(code, 0);
     git(&["add", "."]);
     git(&["commit", "-q", "-m", "init"]);
 
     // Modify base.md without reviewing child.md.
-    write(tmp.path(), "docs/base.md", "---\n---\nLine one changed.\n");
-    let (code, v) = run_json(tmp.path(), &["check", "--diff"]);
+    write(&project, "docs/base.md", "---\n---\nLine one changed.\n");
+    let (code, v) = run_json(&project, &["check", "--diff"]);
     assert_eq!(code, 1);
     let diff = v["findings"][0]["diff"].as_str().unwrap();
     assert!(diff.contains("-Line one."), "diff was:\n{diff}");

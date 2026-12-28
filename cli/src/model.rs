@@ -3,6 +3,8 @@ use crate::error::CliError;
 use crate::hash::{AnchorKind, SyntaxIssue};
 use serde::Serialize;
 use serde_json::{Map, Value as JsonValue};
+use std::collections::HashMap;
+use std::ops::Range;
 use std::path::PathBuf;
 
 /// A canonical address: `path` or `path#id`.
@@ -58,8 +60,9 @@ pub struct SectionInfo {
     pub line: usize,
     pub tokens: usize,
     pub hash: String,
+    /// Where the section is in the node's `body`.
     #[serde(skip)]
-    pub text: String,
+    pub range: Range<usize>,
 }
 
 impl SectionInfo {
@@ -73,7 +76,7 @@ impl SectionInfo {
             line: e.line,
             tokens: e.tokens,
             hash: e.hash,
-            text: e.text,
+            range: e.range,
         }
     }
 }
@@ -95,6 +98,16 @@ pub struct Link {
     pub line: usize,
 }
 
+impl Link {
+    /// Whether the target has changed since the link was reviewed, given the target's hash.
+    pub fn is_stale(&self, current: &str) -> bool {
+        match &self.seen {
+            Some(seen) => seen != current,
+            None => self.tracked,
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Node {
     pub path: String,
@@ -111,6 +124,22 @@ pub struct Node {
     pub syntax_issues: Vec<SyntaxIssue>,
     pub links: Vec<Link>,
     pub body: String,
+    /// Position in `sections` by ID.
+    pub section_index: HashMap<String, usize>,
+}
+
+impl Node {
+    pub fn section(&self, id: &str) -> Option<&SectionInfo> {
+        self.section_index.get(id).map(|&i| &self.sections[i])
+    }
+}
+
+pub fn index_sections(sections: &[SectionInfo]) -> HashMap<String, usize> {
+    sections
+        .iter()
+        .enumerate()
+        .map(|(i, section)| (section.id.clone(), i))
+        .collect()
 }
 
 /// Convert a `serde_yaml::Value` into a `serde_json::Value` without panicking on non-string keys.

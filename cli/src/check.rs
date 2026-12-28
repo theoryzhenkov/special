@@ -1,7 +1,7 @@
 use crate::config::normalize_path;
 use crate::graph::Graph;
 use crate::model::{NodeKind, Target};
-use crate::vcs::{self, DiffOutcome};
+use crate::vcs::{DiffOutcome, History};
 use serde::Serialize;
 use serde_json::Value as JsonValue;
 use std::collections::HashSet;
@@ -61,16 +61,13 @@ pub fn run_check(graph: &mut Graph, opts: &CheckOptions) -> Vec<Finding> {
     }
 
     let path_filters: Vec<String> = opts.paths.iter().map(|p| normalize_path(p)).collect();
-    let node_paths: Vec<String> = graph.nodes.keys().cloned().collect();
-    let fields_cfg = graph.config.fields.clone();
+    graph.load_link_targets();
+    let graph = &*graph;
+    let mut history = History::new(&graph.root);
 
     let mut findings = Vec::new();
 
-    for path in node_paths {
-        let Some(node) = graph.nodes.get(&path).cloned() else {
-            continue;
-        };
-
+    for node in graph.nodes.values() {
         if opts.no_ephemeral && node.ephemeral {
             continue;
         }
@@ -123,7 +120,7 @@ pub fn run_check(graph: &mut Graph, opts: &CheckOptions) -> Vec<Finding> {
 
             // Verify `local` exists in this file (when specified in frontmatter).
             if let Some(loc) = &link.local
-                && !node.sections.iter().any(|s| s.id == *loc)
+                && node.section(loc).is_none()
             {
                 push_finding(
                     &mut findings,
@@ -142,7 +139,7 @@ pub fn run_check(graph: &mut Graph, opts: &CheckOptions) -> Vec<Finding> {
             }
 
             let target_disp = link.target.display();
-            match graph.resolve_target(&link.target) {
+            match graph.resolve(&link.target) {
                 None => {
                     push_finding(
                         &mut findings,
@@ -160,23 +157,16 @@ pub fn run_check(graph: &mut Graph, opts: &CheckOptions) -> Vec<Finding> {
                     );
                 }
                 Some(resolved) => {
-                    let is_stale = match &link.seen {
-                        Some(s) => s != &resolved.hash,
-                        None => link.tracked,
-                    };
-                    if is_stale {
+                    if link.is_stale(resolved.hash) {
                         let msg = match &link.seen {
                             Some(s) => format!("stale: seen {s}, now {}", resolved.hash),
                             None => format!("stale: never reviewed, now {}", resolved.hash),
                         };
                         let diff_text = if opts.diff {
-                            match vcs::diff_since_seen(
-                                &graph.root,
-                                &resolved.disk_path,
+                            match history.diff_since_seen(
                                 &link.target,
-                                resolved.is_markdown,
                                 link.seen.as_deref(),
-                                &resolved.text,
+                                &resolved,
                             ) {
                                 DiffOutcome::Diff { unified, .. } => Some(unified),
                                 DiffOutcome::Unavailable(reason) => {
@@ -214,7 +204,7 @@ pub fn run_check(graph: &mut Graph, opts: &CheckOptions) -> Vec<Finding> {
                 .unwrap_or("");
             let stem_without_eph = file_stem.strip_prefix("EPH-").unwrap_or(file_stem);
 
-            for (field_name, def) in &fields_cfg {
+            for (field_name, def) in &graph.config.fields {
                 let val_str = node.meta.get(field_name).and_then(json_scalar_to_string);
 
                 match val_str {

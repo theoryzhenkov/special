@@ -1,7 +1,12 @@
 use regex::Regex;
 use sha2::{Digest, Sha256};
+use std::borrow::Cow;
 use std::collections::HashMap;
+use std::ops::Range;
 use std::sync::LazyLock;
+
+/// Every SPECial marker contains this, so lines and files without it need no further parsing.
+pub const MARKER: &str = "@special";
 
 static FENCE_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^ {0,3}(`{3,}|~{3,})(.*)$").expect("valid fence regex"));
@@ -76,7 +81,8 @@ pub struct ExtractedSection {
     pub kind: AnchorKind,
     /// 1-based line number in the original file.
     pub line: usize,
-    pub text: String,
+    /// Where the section is in the scanned text.
+    pub range: Range<usize>,
     pub hash: String,
     pub tokens: usize,
 }
@@ -110,8 +116,49 @@ pub struct ScanResult {
 }
 
 /// Convert CRLF and CR line endings to LF.
-pub fn lf(text: &str) -> String {
-    text.replace("\r\n", "\n").replace('\r', "\n")
+pub fn lf(text: &str) -> Cow<'_, str> {
+    if text.contains('\r') {
+        Cow::Owned(text.replace("\r\n", "\n").replace('\r', "\n"))
+    } else {
+        Cow::Borrowed(text)
+    }
+}
+
+/// Follows fenced code blocks through a Markdown file, one line at a time.
+#[derive(Debug, Default)]
+pub struct Fences(Option<(char, usize)>);
+
+impl Fences {
+    /// Whether the line is a fence or lies inside a fenced block.
+    pub fn covers(&mut self, line: &str) -> bool {
+        let caps = if line.trim_start_matches(' ').starts_with(['`', '~']) {
+            FENCE_RE.captures(line)
+        } else {
+            None
+        };
+        let Some(caps) = caps else {
+            return self.0.is_some();
+        };
+        let marker = &caps[1];
+        match self.0 {
+            Some((ch, len)) => {
+                if marker.starts_with(ch) && marker.len() >= len && caps[2].trim().is_empty() {
+                    self.0 = None;
+                }
+            }
+            None => self.0 = marker.chars().next().map(|ch| (ch, marker.len())),
+        }
+        true
+    }
+}
+
+/// The level and `{#id}` of a heading line.
+fn heading(line: &str) -> Option<(usize, Option<&str>)> {
+    if !line.trim_start_matches(' ').starts_with('#') {
+        return None;
+    }
+    let caps = HEADING_RE.captures(line)?;
+    Some((caps[1].len(), caps.get(2).map(|id| id.as_str())))
 }
 
 /// Split YAML frontmatter from a Markdown document.
@@ -156,7 +203,7 @@ pub fn split_frontmatter(text: &str) -> FrontmatterSplit {
     FrontmatterSplit {
         has_frontmatter: false,
         frontmatter: String::new(),
-        body: norm,
+        body: norm.into_owned(),
         body_start_line: 1,
     }
 }
@@ -169,35 +216,47 @@ pub fn ends_yaml_list(line: &str) -> bool {
 }
 
 /// Strip `@seen` suffixes from `@special:` link directives so `review` never changes hashes.
-pub fn strip_inline_seen(text: &str) -> String {
+pub fn strip_inline_seen(text: &str) -> Cow<'_, str> {
     let norm = lf(text);
-    norm.split('\n')
-        .map(|line| {
-            INLINE_LINK_SEEN_STRIP_RE
-                .replace_all(line, "$1$2")
-                .into_owned()
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
+    if !norm.contains(MARKER) {
+        return norm;
+    }
+    let mut out = String::with_capacity(norm.len());
+    for (i, line) in norm.split('\n').enumerate() {
+        if i > 0 {
+            out.push('\n');
+        }
+        if line.contains(MARKER) {
+            out.push_str(&INLINE_LINK_SEEN_STRIP_RE.replace_all(line, "$1$2"));
+        } else {
+            out.push_str(line);
+        }
+    }
+    Cow::Owned(out)
 }
 
 /// Normalize text per `docs/L2-hashing#procedure`.
 pub fn normalize(text: &str) -> String {
     let stripped = strip_inline_seen(text);
-    let mut out: Vec<&str> = Vec::new();
+    let mut out = String::with_capacity(stripped.len() + 1);
+    let mut blank = false;
     for line in stripped.split('\n') {
         let trimmed = line.trim_end_matches([' ', '\t']);
-        if trimmed.is_empty() && (out.is_empty() || out.last().is_some_and(|l| l.is_empty())) {
+        if trimmed.is_empty() {
+            blank = !out.is_empty();
             continue;
         }
-        out.push(trimmed);
+        if blank {
+            out.push('\n');
+            blank = false;
+        }
+        out.push_str(trimmed);
+        out.push('\n');
     }
-    while out.last().is_some_and(|l| l.is_empty()) {
-        out.pop();
+    if out.is_empty() {
+        out.push('\n');
     }
-    let mut result = out.join("\n");
-    result.push('\n');
-    result
+    out
 }
 
 /// First 12 lowercase hex digits of SHA-256 of normalized UTF-8 bytes.
@@ -223,7 +282,7 @@ pub fn scan_text(text: &str, is_markdown: bool, start_line: usize) -> ScanResult
     let norm = lf(text);
     let lines: Vec<&str> = norm.split('\n').collect();
 
-    let mut fence: Option<(char, usize)> = None;
+    let mut fences = Fences::default();
     let mut stack: Vec<(String, usize)> = Vec::new(); // (id, 0-based line index)
     let mut raw_entries: Vec<(String, AnchorKind, usize, usize, usize)> = Vec::new();
     // tuple: (id, kind, 0-based start line, 0-based end_or_level, 1-based display line)
@@ -234,35 +293,16 @@ pub fn scan_text(text: &str, is_markdown: bool, start_line: usize) -> ScanResult
         let line_no = start_line + i;
 
         if is_markdown {
-            if let Some((fch, flen)) = fence {
-                if let Some(caps) = FENCE_RE.captures(line) {
-                    let marker = &caps[1];
-                    let rest = caps[2].trim();
-                    if marker.starts_with(fch) && marker.len() >= flen && rest.is_empty() {
-                        fence = None;
-                    }
-                }
+            if fences.covers(line) {
                 continue;
             }
-            if let Some(caps) = FENCE_RE.captures(line) {
-                let marker = &caps[1];
-                if let Some(ch) = marker.chars().next() {
-                    fence = Some((ch, marker.len()));
-                }
-                continue;
+            if let Some((level, Some(id))) = heading(line) {
+                raw_entries.push((id.to_string(), AnchorKind::Heading, i, level, line_no));
             }
-            if let Some(caps) = HEADING_RE.captures(line)
-                && let Some(id_m) = caps.get(2)
-            {
-                let level = caps[1].len();
-                raw_entries.push((
-                    id_m.as_str().to_string(),
-                    AnchorKind::Heading,
-                    i,
-                    level,
-                    line_no,
-                ));
-            }
+        }
+
+        if !line.contains(MARKER) {
+            continue;
         }
 
         if let Some(caps) = REGION_START_RE.captures(line) {
@@ -335,6 +375,20 @@ pub fn scan_text(text: &str, is_markdown: bool, start_line: usize) -> ScanResult
         });
     }
 
+    // Where each line starts, to turn line ranges into slices of the text.
+    let mut starts = Vec::with_capacity(if raw_entries.is_empty() {
+        0
+    } else {
+        lines.len()
+    });
+    if !raw_entries.is_empty() {
+        let mut offset = 0;
+        for line in &lines {
+            starts.push(offset);
+            offset += line.len() + 1;
+        }
+    }
+
     // Count IDs to detect duplicates.
     let mut id_counts: HashMap<&str, usize> = HashMap::new();
     for (id, ..) in &raw_entries {
@@ -356,17 +410,23 @@ pub fn scan_text(text: &str, is_markdown: bool, start_line: usize) -> ScanResult
             continue;
         }
 
-        let extracted = match kind {
-            AnchorKind::Region => lines[*start..*param].join("\n"),
-            AnchorKind::Heading => extract_heading_slice(&lines, *start, *param),
+        let end = match kind {
+            AnchorKind::Region => *param,
+            AnchorKind::Heading => heading_end(&lines, *start, *param),
         };
-        let hash = content_hash(&extracted);
-        let tokens = approx_tokens(&extracted);
+        let range = if end > *start {
+            starts[*start]..starts[end - 1] + lines[end - 1].len()
+        } else {
+            starts[*start]..starts[*start]
+        };
+        let extracted = &norm[range.clone()];
+        let hash = content_hash(extracted);
+        let tokens = approx_tokens(extracted);
         sections.push(ExtractedSection {
             id: id.clone(),
             kind: kind.clone(),
             line: *line_no,
-            text: extracted,
+            range,
             hash,
             tokens,
         });
@@ -380,40 +440,21 @@ pub fn scan_text(text: &str, is_markdown: bool, start_line: usize) -> ScanResult
     }
 }
 
-fn extract_heading_slice(lines: &[&str], start: usize, level: usize) -> String {
-    let mut fence: Option<(char, usize)> = None;
+/// The line after the section of the heading at `start`.
+fn heading_end(lines: &[&str], start: usize, level: usize) -> usize {
+    let mut fences = Fences::default();
     for (i, &line) in lines.iter().enumerate().skip(start + 1) {
-        if let Some((fch, flen)) = fence {
-            if let Some(caps) = FENCE_RE.captures(line) {
-                let marker = &caps[1];
-                let rest = caps[2].trim();
-                if marker.starts_with(fch) && marker.len() >= flen && rest.is_empty() {
-                    fence = None;
-                }
-            }
-            continue;
-        }
-        if let Some(caps) = FENCE_RE.captures(line) {
-            let marker = &caps[1];
-            if let Some(ch) = marker.chars().next() {
-                fence = Some((ch, marker.len()));
-            }
-            continue;
-        }
-        if let Some(caps) = HEADING_RE.captures(line)
-            && caps[1].len() <= level
-        {
-            return lines[start..i].join("\n");
+        if !fences.covers(line) && heading(line).is_some_and(|(other, _)| other <= level) {
+            return i;
         }
     }
-    lines[start..].join("\n")
+    lines.len()
 }
 
 /// Extract a single target section/region by ID, returning `None` if missing or duplicated.
 pub fn extract(text: &str, ident: &str, is_markdown: bool) -> Option<String> {
-    let scan = scan_text(text, is_markdown, 1);
-    scan.sections
-        .into_iter()
-        .find(|s| s.id == ident)
-        .map(|s| s.text)
+    let norm = lf(text);
+    let scan = scan_text(&norm, is_markdown, 1);
+    let section = scan.sections.into_iter().find(|s| s.id == ident)?;
+    Some(norm[section.range].to_string())
 }

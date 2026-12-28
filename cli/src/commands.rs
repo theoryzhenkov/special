@@ -108,14 +108,17 @@ pub fn cmd_ls(graph: &mut Graph, opts: &LsOptions) -> Result<CommandOutput, CliE
         field_filters.push((k.trim().to_string(), v.trim().to_string()));
     }
 
-    let node_paths: Vec<String> = graph.nodes.keys().cloned().collect();
+    graph.load_link_targets();
+    let graph = &*graph;
+    let linked_from_file: HashSet<&str> = for_norm
+        .iter()
+        .filter_map(|f| graph.nodes.get(f))
+        .flat_map(|src| &src.links)
+        .map(|l| l.target.path.as_str())
+        .collect();
     let mut matched: Vec<NodeJson> = Vec::new();
 
-    for path in node_paths {
-        let Some(node) = graph.nodes.get(&path).cloned() else {
-            continue;
-        };
-
+    for node in graph.nodes.values() {
         // Node kind filter: default is doc only unless --code, --for, --inbound, or --outbound is set.
         if node.kind == NodeKind::Code
             && !opts.code
@@ -147,12 +150,7 @@ pub fn cmd_ls(graph: &mut Graph, opts: &LsOptions) -> Result<CommandOutput, CliE
                 for_norm.iter().any(|f| gs.is_match(f))
             };
             let outbound_to_file = node.links.iter().any(|l| for_norm.contains(&l.target.path));
-            let inbound_from_file = for_norm.iter().any(|f| {
-                graph
-                    .nodes
-                    .get(f)
-                    .is_some_and(|src| src.links.iter().any(|l| l.target.path == node.path))
-            });
+            let inbound_from_file = linked_from_file.contains(node.path.as_str());
             if !glob_match && !outbound_to_file && !inbound_from_file {
                 continue;
             }
@@ -209,15 +207,15 @@ pub fn cmd_ls(graph: &mut Graph, opts: &LsOptions) -> Result<CommandOutput, CliE
         }
 
         matched.push(NodeJson {
-            path: node.path,
+            path: node.path.clone(),
             kind: node.kind,
             ephemeral: node.ephemeral,
             tokens: node.tokens,
-            hash: node.hash,
-            summary: node.summary,
-            meta: node.meta,
-            code_globs: node.code_globs,
-            sections: node.sections,
+            hash: node.hash.clone(),
+            summary: node.summary.clone(),
+            meta: node.meta.clone(),
+            code_globs: node.code_globs.clone(),
+            sections: node.sections.clone(),
             links: links_json,
         });
     }
@@ -321,7 +319,17 @@ pub fn cmd_read(graph: &mut Graph, opts: &ReadOptions) -> Result<CommandOutput, 
     let mut total_tokens = 0usize;
 
     while let Some((target, d)) = queue.pop_front() {
-        let resolved = graph.resolve_target(&target).ok_or_else(|| {
+        // Load whatever this step looks at, so the rest can borrow from the graph.
+        if let Some(node) = graph.get_or_load_node(&target.path)
+            && (d < opts.depth || opts.meta_only)
+        {
+            let linked: Vec<String> = node.links.iter().map(|l| l.target.path.clone()).collect();
+            for path in &linked {
+                graph.get_or_load_node(path);
+            }
+        }
+        let graph = &*graph;
+        let resolved = graph.resolve(&target).ok_or_else(|| {
             CliError::MissingTarget(format!("target not found: {}", target.display()))
         })?;
 
@@ -340,11 +348,11 @@ pub fn cmd_read(graph: &mut Graph, opts: &ReadOptions) -> Result<CommandOutput, 
 
         total_tokens += resolved.tokens;
 
-        let node_opt = graph.get_or_load_node(&target.path).cloned();
+        let node_opt = graph.node(&target.path);
 
         // Queue outgoing `bundle = true` links if `d < opts.depth`.
         if d < opts.depth
-            && let Some(ref node) = node_opt
+            && let Some(node) = node_opt
         {
             for link in &node.links {
                 if !link.bundle {
@@ -357,7 +365,8 @@ pub fn cmd_read(graph: &mut Graph, opts: &ReadOptions) -> Result<CommandOutput, 
                 {
                     continue;
                 }
-                if graph.resolve_target(&link.target).is_some()
+                if !visited.contains(&link.target)
+                    && graph.resolve(&link.target).is_some()
                     && visited.insert(link.target.clone())
                 {
                     queue.push_back((link.target.clone(), d + 1));
@@ -368,12 +377,9 @@ pub fn cmd_read(graph: &mut Graph, opts: &ReadOptions) -> Result<CommandOutput, 
         let (text, meta, links) = if opts.paths_only {
             (None, None, None)
         } else if opts.meta_only {
-            let meta_map = node_opt
-                .as_ref()
-                .map(|n| n.meta.clone())
-                .unwrap_or_default();
+            let meta_map = node_opt.map(|n| n.meta.clone()).unwrap_or_default();
             let mut link_list = Vec::new();
-            if let Some(ref node) = node_opt {
+            if let Some(node) = node_opt {
                 for l in &node.links {
                     let stale = graph.is_link_stale(l).unwrap_or(false);
                     link_list.push(LinkJson {
@@ -388,14 +394,14 @@ pub fn cmd_read(graph: &mut Graph, opts: &ReadOptions) -> Result<CommandOutput, 
             }
             (None, Some(meta_map), Some(link_list))
         } else {
-            (Some(resolved.text), None, None)
+            (Some(resolved.text.to_string()), None, None)
         };
 
         items.push(ReadItemJson {
             target: target.display(),
             depth: d,
             tokens: resolved.tokens,
-            hash: resolved.hash,
+            hash: resolved.hash.to_string(),
             text,
             meta,
             links,

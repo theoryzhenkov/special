@@ -29,6 +29,9 @@ SPECial is now a link graph over Markdown and code. Documentation conventions mo
 ### Changed
 
 - Ignore the hashes on inline links when hashing a file or region, so a review never makes another link stale. Hashes of Markdown files and headings are the same as in 0.2.
+- Read files on up to four threads, and skip lines without markers. Checking 4,000 files with 200,000 links takes 0.5 s instead of 2.6 s, and nixpkgs 0.75 s instead of 2.2 s.
+- Read each file's history once for `check --diff`. 300 stale links take 0.2 s instead of 104 s.
+- Fix `check --diff` finding no history when the project is in a subfolder of its git repository.
 - Rewrite the specification as five documents and the agent card and reference to match.
 
 ### Migrating from 0.2

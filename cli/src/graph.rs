@@ -1,13 +1,17 @@
 use crate::config::{Config, discover_project, normalize_path};
 use crate::error::CliError;
 use crate::hash::{self, SyntaxIssue};
-use crate::model::{Link, Node, NodeKind, SectionInfo, Target, yaml_to_json};
+use crate::model::{Link, Node, NodeKind, SectionInfo, Target, index_sections, yaml_to_json};
 use globset::{Glob, GlobSet, GlobSetBuilder};
-use ignore::WalkBuilder;
+use ignore::{DirEntry, WalkBuilder, WalkState};
+use rayon::prelude::*;
 use serde_json::{Map, Value as JsonValue};
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::fs;
+use std::ffi::OsStr;
+use std::fs::{self, File};
+use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc;
 
 pub const DEFAULT_SKIP_DIRS: &[&str] = &[
     ".git",
@@ -21,13 +25,13 @@ pub const DEFAULT_SKIP_DIRS: &[&str] = &[
     "site",
 ];
 
-#[derive(Debug, Clone)]
-pub struct ResolvedTarget {
-    pub text: String,
-    pub hash: String,
+#[derive(Debug, Clone, Copy)]
+pub struct ResolvedTarget<'a> {
+    pub text: &'a str,
+    pub hash: &'a str,
     pub tokens: usize,
     pub is_markdown: bool,
-    pub disk_path: PathBuf,
+    pub disk_path: &'a Path,
 }
 
 #[derive(Debug)]
@@ -36,39 +40,47 @@ pub struct Graph {
     pub config: Config,
     /// All scanned nodes keyed by canonical path.
     pub nodes: BTreeMap<String, Node>,
-    /// On-demand cache for external/unscanned files targeted by links.
-    external_cache: HashMap<String, Option<Node>>,
+    /// Files outside the scan that links point to. `None` if there is no such file.
+    external: HashMap<String, Option<Node>>,
     ephemeral_glob: GlobSet,
+}
+
+/// Threads for finding and reading files. With more, macOS spends the time on file system locks:
+/// checking nixpkgs (56,000 files) takes 0.7 s with 4 threads and 3.5 s with 16.
+fn threads() -> usize {
+    std::thread::available_parallelism().map_or(1, |n| n.get().min(4))
 }
 
 impl Graph {
     pub fn load(start_dir: &Path) -> Result<Self, CliError> {
+        // Fails if the pool is already set up, which is fine.
+        let _ = rayon::ThreadPoolBuilder::new()
+            .num_threads(threads())
+            .build_global();
         let (root, config) = discover_project(start_dir)?;
         let ignore_glob = build_globset(&config.ignore)?;
         let ephemeral_glob = build_globset(&config.ephemeral)?;
 
-        let mut nodes = BTreeMap::new();
-        let mut scanned_doc_disks: HashSet<PathBuf> = HashSet::new();
-
-        // 1. Scan Markdown doc nodes under `paths`.
+        // 1. Markdown doc nodes under `paths`.
+        let mut doc_files = Vec::new();
         for p in &config.paths {
             let scan_root = if p == "." { root.clone() } else { root.join(p) };
-            if !scan_root.exists() {
-                continue;
-            }
-            for file in walk_files(&root, &scan_root, &ignore_glob) {
-                if file.extension().and_then(|e| e.to_str()) != Some("md") {
-                    continue;
-                }
-                if !scanned_doc_disks.insert(file.clone()) {
-                    continue;
-                }
-                let node = load_doc_node(&root, &file, &config, &ephemeral_glob)?;
-                nodes.insert(node.path.clone(), node);
+            if scan_root.exists() {
+                doc_files.extend(
+                    walk_files(&root, &scan_root, &ignore_glob)
+                        .into_iter()
+                        .filter(|file| is_markdown(file)),
+                );
             }
         }
+        let mut seen: HashSet<PathBuf> = HashSet::new();
+        doc_files.retain(|file| seen.insert(file.clone()));
+        let docs: Vec<Node> = doc_files
+            .par_iter()
+            .map(|file| load_doc_node(&root, file, &config, &ephemeral_glob))
+            .collect::<Result<_, _>>()?;
 
-        // 2. Scan code nodes under `code_paths` (or all non-ignored files outside `paths`).
+        // 2. Code nodes under `code_paths` (or all non-ignored files outside `paths`).
         let code_roots: Vec<PathBuf> = match &config.code_paths {
             Some(cp) => cp
                 .iter()
@@ -77,28 +89,32 @@ impl Graph {
                 .collect(),
             None => vec![root.clone()],
         };
-
-        let mut seen_code_disks: HashSet<PathBuf> = HashSet::new();
+        let mut code_files = Vec::new();
         for scan_root in code_roots {
-            for file in walk_files(&root, &scan_root, &ignore_glob) {
-                if scanned_doc_disks.contains(&file) || !seen_code_disks.insert(file.clone()) {
-                    continue;
-                }
-                if file.extension().and_then(|e| e.to_str()) == Some("md") {
-                    // Markdown outside `paths` is only loaded on demand if targeted.
-                    continue;
-                }
-                if let Some(node) = try_load_code_node(&root, &file, &ephemeral_glob) {
-                    nodes.insert(node.path.clone(), node);
-                }
-            }
+            // Markdown outside `paths` is only loaded on demand if targeted.
+            code_files.extend(
+                walk_files(&root, &scan_root, &ignore_glob)
+                    .into_iter()
+                    .filter(|file| !is_markdown(file)),
+            );
         }
+        code_files.retain(|file| seen.insert(file.clone()));
+        let code: Vec<Node> = code_files
+            .par_iter()
+            .filter_map(|file| try_load_code_node(&root, file, &ephemeral_glob))
+            .collect();
+
+        let nodes = docs
+            .into_iter()
+            .chain(code)
+            .map(|node| (node.path.clone(), node))
+            .collect();
 
         Ok(Self {
             root,
             config,
             nodes,
-            external_cache: HashMap::new(),
+            external: HashMap::new(),
             ephemeral_glob,
         })
     }
@@ -123,90 +139,129 @@ impl Graph {
         None
     }
 
+    fn load_external(&self, canonical_path: &str) -> Option<Node> {
+        let disk = self.disk_path_for(canonical_path)?;
+        if is_markdown(&disk) {
+            load_doc_node(&self.root, &disk, &self.config, &self.ephemeral_glob).ok()
+        } else {
+            load_code_node_any(&self.root, &disk, &self.ephemeral_glob)
+        }
+    }
+
+    /// Load every file that a scanned node links to, so that `resolve` finds them all.
+    pub fn load_link_targets(&mut self) {
+        let missing: HashSet<&str> = self
+            .nodes
+            .values()
+            .flat_map(|node| &node.links)
+            .map(|link| link.target.path.as_str())
+            .filter(|path| !self.nodes.contains_key(*path) && !self.external.contains_key(*path))
+            .collect();
+        let loaded: Vec<(String, Option<Node>)> = missing
+            .into_par_iter()
+            .map(|path| (path.to_string(), self.load_external(path)))
+            .collect();
+        self.external.extend(loaded);
+    }
+
     /// Look up a node in scanned nodes or load it on demand from disk.
     pub fn get_or_load_node(&mut self, canonical_path: &str) -> Option<&Node> {
-        if self.nodes.contains_key(canonical_path) {
-            return self.nodes.get(canonical_path);
+        if !self.nodes.contains_key(canonical_path) && !self.external.contains_key(canonical_path) {
+            let loaded = self.load_external(canonical_path);
+            self.external.insert(canonical_path.to_string(), loaded);
         }
-        if !self.external_cache.contains_key(canonical_path) {
-            let loaded = self.disk_path_for(canonical_path).and_then(|disk| {
-                let is_md = disk.extension().and_then(|e| e.to_str()) == Some("md");
-                if is_md {
-                    load_doc_node(&self.root, &disk, &self.config, &self.ephemeral_glob).ok()
-                } else {
-                    load_code_node_any(&self.root, &disk, &self.ephemeral_glob)
-                }
-            });
-            self.external_cache
-                .insert(canonical_path.to_string(), loaded);
-        }
-        self.external_cache
+        self.node(canonical_path)
+    }
+
+    /// A node that is already loaded.
+    pub fn node(&self, canonical_path: &str) -> Option<&Node> {
+        self.nodes
             .get(canonical_path)
-            .and_then(|opt| opt.as_ref())
+            .or_else(|| self.external.get(canonical_path)?.as_ref())
     }
 
-    /// Resolve a target (`path` or `path#id`) to its extracted text, content hash, and token count.
-    pub fn resolve_target(&mut self, target: &Target) -> Option<ResolvedTarget> {
-        let node = self.get_or_load_node(&target.path)?;
-        let is_markdown = node.kind == NodeKind::Doc;
-        let disk_path = node.disk_path.clone();
-        match &target.section {
-            None => Some(ResolvedTarget {
-                text: node.body.clone(),
-                hash: node.hash.clone(),
-                tokens: node.tokens,
-                is_markdown,
-                disk_path,
-            }),
-            Some(sec_id) => {
-                let sec = node.sections.iter().find(|s| s.id == *sec_id)?;
-                Some(ResolvedTarget {
-                    text: sec.text.clone(),
-                    hash: sec.hash.clone(),
-                    tokens: sec.tokens,
-                    is_markdown,
-                    disk_path,
-                })
+    /// Resolve a target (`path` or `path#id`) in a node that is already loaded.
+    pub fn resolve(&self, target: &Target) -> Option<ResolvedTarget<'_>> {
+        let node = self.node(&target.path)?;
+        let (text, hash, tokens) = match &target.section {
+            None => (node.body.as_str(), &node.hash, node.tokens),
+            Some(id) => {
+                let section = node.section(id)?;
+                (
+                    &node.body[section.range.clone()],
+                    &section.hash,
+                    section.tokens,
+                )
             }
-        }
+        };
+        Some(ResolvedTarget {
+            text,
+            hash,
+            tokens,
+            is_markdown: node.kind == NodeKind::Doc,
+            disk_path: &node.disk_path,
+        })
     }
 
-    /// Returns whether a link is stale (needs review) or valid.
-    /// Returns `None` if the target is dangling.
-    pub fn is_link_stale(&mut self, link: &Link) -> Option<bool> {
-        let resolved = self.resolve_target(&link.target)?;
-        let stale = match &link.seen {
-            Some(s) => s != &resolved.hash,
-            None => link.tracked,
-        };
-        Some(stale)
+    /// Resolve a target, loading its file from disk if needed.
+    pub fn resolve_target(&mut self, target: &Target) -> Option<ResolvedTarget<'_>> {
+        self.get_or_load_node(&target.path)?;
+        self.resolve(target)
+    }
+
+    /// Whether a link needs review. `None` if its target is dangling or not loaded.
+    pub fn is_link_stale(&self, link: &Link) -> Option<bool> {
+        let resolved = self.resolve(&link.target)?;
+        Some(link.is_stale(resolved.hash))
     }
 }
 
+fn is_markdown(path: &Path) -> bool {
+    path.extension().and_then(|e| e.to_str()) == Some("md")
+}
+
+/// All files under `scan_root` that are not ignored, sorted.
 fn walk_files(root: &Path, scan_root: &Path, ignore_glob: &GlobSet) -> Vec<PathBuf> {
-    let mut out = Vec::new();
-    let mut walker = WalkBuilder::new(scan_root);
-    walker.standard_filters(true);
-    walker.hidden(false);
-    for entry in walker.build().flatten() {
-        let p = entry.path();
-        if !p.is_file() {
-            continue;
-        }
-        let Ok(rel) = p.strip_prefix(root) else {
-            continue;
-        };
-        if has_skipped_dir(rel) {
-            continue;
-        }
-        let rel_str = rel.to_string_lossy().replace('\\', "/");
-        if ignore_glob.is_match(&rel_str) {
-            continue;
-        }
-        out.push(p.to_path_buf());
-    }
+    let (sender, receiver) = mpsc::channel();
+    WalkBuilder::new(scan_root)
+        .standard_filters(true)
+        .hidden(false)
+        .filter_entry(|entry| entry.depth() == 0 || !is_skipped_dir(entry.file_name()))
+        .threads(threads())
+        .build_parallel()
+        .run(|| {
+            let sender = sender.clone();
+            Box::new(move |entry| {
+                if let Ok(entry) = entry
+                    && let Some(path) = scannable_file(root, &entry, ignore_glob)
+                {
+                    let _ = sender.send(path);
+                }
+                WalkState::Continue
+            })
+        });
+    drop(sender);
+    let mut out: Vec<PathBuf> = receiver.into_iter().collect();
     out.sort();
     out
+}
+
+fn scannable_file(root: &Path, entry: &DirEntry, ignore_glob: &GlobSet) -> Option<PathBuf> {
+    let path = entry.path();
+    // The walker already knows the type of everything but a symlink's target.
+    let is_file = match entry.file_type() {
+        Some(kind) if !kind.is_symlink() => kind.is_file(),
+        _ => path.is_file(),
+    };
+    if !is_file {
+        return None;
+    }
+    let rel = path.strip_prefix(root).ok()?;
+    if has_skipped_dir(rel) {
+        return None;
+    }
+    let rel_str = rel.to_string_lossy().replace('\\', "/");
+    (!ignore_glob.is_match(&rel_str)).then(|| path.to_path_buf())
 }
 
 pub fn build_globset(patterns: &[String]) -> Result<GlobSet, CliError> {
@@ -222,18 +277,24 @@ pub fn build_globset(patterns: &[String]) -> Result<GlobSet, CliError> {
 }
 
 pub fn has_skipped_dir(rel: &Path) -> bool {
-    rel.components().any(|c| {
-        c.as_os_str()
-            .to_str()
-            .is_some_and(|s| DEFAULT_SKIP_DIRS.contains(&s))
-    })
+    rel.components().any(|c| is_skipped_dir(c.as_os_str()))
 }
 
+fn is_skipped_dir(name: &OsStr) -> bool {
+    name.to_str()
+        .is_some_and(|s| DEFAULT_SKIP_DIRS.contains(&s))
+}
+
+/// Reads a text file, giving up after the first 8 KiB if it looks binary.
 fn read_text_if_non_binary(path: &Path) -> Option<String> {
-    let bytes = fs::read(path).ok()?;
-    let check_len = bytes.len().min(8192);
-    if bytes[..check_len].contains(&0) {
+    let mut file = File::open(path).ok()?;
+    let mut bytes = Vec::new();
+    file.by_ref().take(8192).read_to_end(&mut bytes).ok()?;
+    if bytes.contains(&0) {
         return None;
+    }
+    if bytes.len() == 8192 {
+        file.read_to_end(&mut bytes).ok()?;
     }
     String::from_utf8(bytes).ok()
 }
@@ -339,7 +400,7 @@ fn load_doc_node(
         }
     }
 
-    let sections = scan
+    let sections: Vec<SectionInfo> = scan
         .sections
         .into_iter()
         .map(SectionInfo::from_extracted)
@@ -355,6 +416,7 @@ fn load_doc_node(
         summary,
         meta,
         code_globs,
+        section_index: index_sections(&sections),
         sections,
         duplicate_ids: scan.duplicate_ids,
         syntax_issues,
@@ -366,7 +428,7 @@ fn load_doc_node(
 /// Only include a code file in `Graph.nodes` if it declares at least one `@special` marker/region/issue.
 fn try_load_code_node(root: &Path, disk_path: &Path, ephemeral_glob: &GlobSet) -> Option<Node> {
     let raw = read_text_if_non_binary(disk_path)?;
-    if !raw.contains("@special") {
+    if !raw.contains(hash::MARKER) {
         return None;
     }
     let node = build_code_node(root, disk_path, &raw, ephemeral_glob);
@@ -394,7 +456,7 @@ fn build_code_node(root: &Path, disk_path: &Path, raw: &str, ephemeral_glob: &Gl
     let canonical = normalize_path(&rel);
     let ephemeral = ephemeral_glob.is_match(&rel);
 
-    let body = hash::lf(raw);
+    let body = hash::lf(raw).into_owned();
     let file_hash = hash::content_hash(&body);
     let tokens = hash::approx_tokens(&body);
     let scan = hash::scan_text(&body, false, 1);
@@ -420,7 +482,7 @@ fn build_code_node(root: &Path, disk_path: &Path, raw: &str, ephemeral_glob: &Gl
         }
     }
 
-    let sections = scan
+    let sections: Vec<SectionInfo> = scan
         .sections
         .into_iter()
         .map(SectionInfo::from_extracted)
@@ -436,6 +498,7 @@ fn build_code_node(root: &Path, disk_path: &Path, raw: &str, ephemeral_glob: &Gl
         summary: None,
         meta: Map::new(),
         code_globs: Vec::new(),
+        section_index: index_sections(&sections),
         sections,
         duplicate_ids: scan.duplicate_ids,
         syntax_issues,
