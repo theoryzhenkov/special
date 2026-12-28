@@ -77,8 +77,8 @@ All of them take `--json`. `special check` exits 1 when it finds errors, so it c
 
 ## Profiles
 
-By default SPECial checks only links and syntax. Setting `profile = "standard"` adds conventions for layered documentation: every file has a `summary` and a `scope` from L0 (why) to L3 (implementation), its name starts with the scope, and its size stays within a budget. You can also define your own fields and link kinds; see [profiles and configuration](https://theoryzhenkov.github.io/SPECial/L1-profiles/).
+By default SPECial checks only links and syntax. Setting `profile = "standard"` adds conventions for layered documentation: every file has a `summary` and a `scope` from L0 (why) to L3 (implementation), its name starts with the scope, and its size stays within a budget. You can also define your own fields and link kinds; see [profiles and configuration](docs/L1-profiles.md).
 
 ## Documentation
 
-The [specification](https://theoryzhenkov.github.io/SPECial/L0-special/) covers the [graph model](https://theoryzhenkov.github.io/SPECial/L1-graph/), the [CLI](https://theoryzhenkov.github.io/SPECial/L1-cli/), and [hashing](https://theoryzhenkov.github.io/SPECial/L2-hashing/). For coding agents there is a one-page [agent card](https://theoryzhenkov.github.io/SPECial/special.md) to include in their instructions. To upgrade from 0.2, follow the migration guide in the [changelog](CHANGELOG.md).
+The [specification](docs/L0-special.md) covers the [graph model](docs/L1-graph.md), the [CLI](docs/L1-cli.md), and [hashing](docs/L2-hashing.md). For coding agents there is a one-page [agent card](assets/special.md) to include in their instructions. To upgrade from 0.2, follow the migration guide in the [changelog](CHANGELOG.md).

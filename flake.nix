@@ -17,7 +17,6 @@
       inherit self;
       families = [
         "rust"
-        "python"
       ];
 
       perSystem =
@@ -31,7 +30,7 @@
             nativeCheckInputs = [ pkgs.git ];
             meta = {
               description = "CLI for the SPECial 0.3 link graph and query engine";
-              homepage = "https://theoryzhenkov.github.io/SPECial/";
+              homepage = "https://github.com/theoryzhenkov/SPECial";
               license = pkgs.lib.licenses.mit;
               mainProgram = "special";
             };

@@ -17,8 +17,4 @@ fmt:
     cargo fmt --manifest-path cli/Cargo.toml
     nixfmt flake.nix
 
-# Build the documentation site strictly
-docs:
-    uv run mkdocs build --strict
-
-check: lint test docs
+check: lint test
