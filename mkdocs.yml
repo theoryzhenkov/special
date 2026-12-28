@@ -45,19 +45,8 @@ markdown_extensions:
   - pymdownx.inlinehilite
 
 nav:
-  - Home: index.md
-  - Files: files/L0-files.md
-  - File Contracts: files/L1-files.md
-  - Typed Documents: files/L1-files-typed.md
-  - File Structure: files/L2-files.md
-  - Content Hashing: files/L3-files-hashing.md
-  - Assertions: files/L1-files-assertions.md
-  - Assertion Format: files/L2-files-assertions.md
-  - Documentation Style: L0-documentation-style.md
-  - Documentation Style Rules: L1-documentation-style.md
-  - Tooling: L0-tooling.md
-  - CLI: L1-tooling.md
-  - Divergence: L0-divergence.md
-  - Deviation Registers: L1-divergence.md
-  - Agent Reference Sentinel: L3-agent-reference.md
-  - Agent Setup: L1-agent-setup.md
+  - Home: L0-special.md
+  - Graph Model: L1-graph.md
+  - Profiles & Config: L1-profiles.md
+  - CLI: L1-cli.md
+  - Content Hashing: L2-hashing.md

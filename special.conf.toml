@@ -1,4 +1,6 @@
-version = "0.2"
-root = "docs/index"
+version = "0.3"
+profile = "standard"
+root = "docs/L0-special"
 paths = ["docs"]
-naming_order = ["lifecycle", "type", "scope"]
+code_paths = ["cli/src"]
+ignore = ["site/**", "target/**"]
