@@ -562,11 +562,7 @@ fn collect_list_item_lines(fm_lines: &[&str], key: &str) -> Vec<usize> {
             continue;
         }
         // A new top-level key ends this list.
-        if !line.is_empty()
-            && !line.starts_with(' ')
-            && !line.starts_with('\t')
-            && !line.starts_with('#')
-        {
+        if hash::ends_yaml_list(line) {
             break;
         }
         let trimmed = line.trim_start();

@@ -284,6 +284,46 @@ fn review_is_atomic_on_dangling_target() {
 }
 
 #[test]
+fn unindented_yaml_list_items_are_located_and_reviewed() {
+    let tmp = TempDir::new().unwrap();
+    write(
+        tmp.path(),
+        "special.conf.toml",
+        "version = \"0.3\"\npaths = [\"docs\"]\n",
+    );
+    write(tmp.path(), "docs/b.md", "B\n");
+    write(tmp.path(), "docs/c.md", "C\n");
+    // `see` follows directly, so its untracked item must not be stamped as part of `depends`.
+    write(
+        tmp.path(),
+        "docs/a.md",
+        "---\ndepends:\n\n- docs/b\n- path: docs/c\nsee:\n- docs/b\n---\nA\n",
+    );
+
+    let (code, v) = run_json(tmp.path(), &["check"]);
+    assert_eq!(code, 1);
+    let lines: Vec<u64> = v["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["line"].as_u64().unwrap())
+        .collect();
+    assert_eq!(lines, [4, 5]);
+
+    let (code, v) = run_json(tmp.path(), &["review", "docs/a.md"]);
+    assert_eq!(code, 0);
+    let hash_b = v["updated"][0]["new_seen"].as_str().unwrap();
+    let hash_c = v["updated"][1]["new_seen"].as_str().unwrap();
+    assert_eq!(
+        fs::read_to_string(tmp.path().join("docs/a.md")).unwrap(),
+        format!(
+            "---\ndepends:\n\n- docs/b@{hash_b}\n- path: docs/c\n  seen: {hash_c}\nsee:\n- docs/b\n---\nA\n"
+        )
+    );
+    assert_eq!(run(tmp.path(), &["check"]).0, 0);
+}
+
+#[test]
 fn check_diff_resolves_git_history() {
     let tmp = TempDir::new().unwrap();
     let git = |args: &[&str]| {

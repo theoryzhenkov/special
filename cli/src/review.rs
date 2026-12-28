@@ -1,7 +1,7 @@
 use crate::config::normalize_path;
 use crate::error::CliError;
 use crate::graph::Graph;
-use crate::hash::INLINE_LINK_RE;
+use crate::hash::{self, INLINE_LINK_RE};
 use crate::model::{NodeKind, Target};
 use regex::Regex;
 use serde::Serialize;
@@ -254,7 +254,7 @@ fn plan_frontmatter_edits(
         let mut list_end = list_start;
         while list_end < fm_end {
             let l = &lines[list_end].0;
-            if !l.is_empty() && !l.starts_with(' ') && !l.starts_with('\t') && !l.starts_with('#') {
+            if hash::ends_yaml_list(l) {
                 break;
             }
             list_end += 1;

@@ -161,6 +161,13 @@ pub fn split_frontmatter(text: &str) -> FrontmatterSplit {
     }
 }
 
+/// Whether a frontmatter line after `key:` ends that key's block list. YAML allows the `-` of a
+/// list item at the same column as its key, so an unindented item continues the list.
+pub fn ends_yaml_list(line: &str) -> bool {
+    let is_item = line == "-" || line.starts_with("- ");
+    !line.is_empty() && !is_item && !line.starts_with([' ', '\t', '#'])
+}
+
 /// Strip `@seen` suffixes from `@special:` link directives so `review` never changes hashes.
 pub fn strip_inline_seen(text: &str) -> String {
     let norm = lf(text);
