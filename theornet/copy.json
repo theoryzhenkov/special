@@ -1,0 +1,27 @@
+{
+  "text": {
+    "top.headline": "SPECIAL TREATMENT FOR YOUR DOCS",
+    "top.pitch": "**Has this ever happened to you?** Your documents drift, agents overflow their contexts, and you are angry and sad. **Worry not, SPECial has your back.** SPECial is a modern specification standard built for performant agentic workflows.",
+    "try": "To give you an example, this page integrates SPECial CLI. You can click on the #tags and navigate across their dependencies and look up how many tokens you just saved.",
+    "link.title": "Links",
+    "link.text": "SPECial uses addresses, like `path#id`, to link entities. A part is a heading that ends in `{#id}`, or text within `@special:start id` and `@special:end`. You can link doc to doc, code to doc, doc to code and, you guessed it, code to code.",
+    "stale.title": "Staleness",
+    "stale.text": "Every link stores the head of the target's hash at the time of the last review. When you run `special check`, it fails if the link's hash mismatches with the live one. If you run special as a part of your CI, this will fail the check until the docs and code are reviewed. ",
+    "read.title": "Efficiency",
+    "read.text": "`special read docs/auth#tokens` outputs just that section. `--depth 1` adds its links, up to `--max-tokens`. `special ls --for src/token.rs` then lists all the files that link to that source file.",
+    "rules.title": "Rules",
+    "rules.text": "SPECial is not opinionated. By default, it checks just for dangling & stale links, duplicate IDs and broken syntax. You can add your own profile, with required fields, allowed values, filename prefixes convention, size budgets, and different types of links. SPECial comes with a sensible `standard` profile. The profiles are pure data, with no rule language or plugins.",
+    "install.title": "Installation",
+    "install.text": "Use the install prompt above to have your agent install SPECial into your project, or do it old-school (what is wrong with you?) through Cargo or Nix. Adopt SPECial gradually if you want to, by adding `{#id}` where desired. ",
+    "know.1.title": "Is it worth it?",
+    "know.1.text": "You only link the necessary stuff, and reviewing the files is as quick as your dependencies are well-kept. In return, you get better performance on complex projects, especially if there are multiple people / agents working on it (check https://theor.net/projects/relay to supercharge your teamwork).",
+    "know.2.title": "How fast is it?",
+    "know.2.text": "SPECial checks its own repo with five docs and eleven source files in 0.02 seconds. Every command reads the whole project, and on my M3 Max 6,000 files with 2.9 million lines and 210,000 links takes 0.5 seconds.",
+    "know.3.title": "Is there any lock-in?",
+    "know.3.text": "No. Your docs are local, and SPECial only affects them with the `{#id}` blocks and links with hashes. Even if you decide to stop using it, they still will be useful for grepping.",
+    "know.4.title": "Is there any telemetry?",
+    "know.4.text": "No. It is fully local, with no accounts, models, or any network requests at all. If you are paranoid, download and verify source code and build it from scratch.",
+    "meta.description": "SPECial is a modern specification standard built for performant agentic workflows. "
+  },
+  "review": {}
+}

@@ -1,0 +1,25 @@
+# Checks the page in theornet/ and, on main, publishes it to theor.net/projects/special.
+name: theor.net page
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "theornet/**"
+      - ".github/workflows/theornet.yml"
+  pull_request:
+    paths:
+      - "theornet/**"
+      - ".github/workflows/theornet.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  page:
+    uses: theoryzhenkov/repo.home.prj_theornet/.github/workflows/project-page.yml@main
+    with:
+      id: special
+    secrets:
+      DISPATCH_APP_ID: ${{ secrets.DISPATCH_APP_ID }}
+      DISPATCH_APP_PRIVATE_KEY: ${{ secrets.DISPATCH_APP_PRIVATE_KEY }}

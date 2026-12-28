@@ -1,0 +1,401 @@
+@import "@/styles/brand-chrome.css";
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html.special-html {
+  overflow-x: clip;
+  background: var(--paper);
+  color: var(--ink);
+  scroll-behavior: smooth;
+}
+
+body.special-body {
+  --special-accent: #df3524;
+  --object: 223 53 36;
+  position: relative;
+  margin: 0;
+  overflow-x: clip;
+  background: var(--paper);
+  color: var(--ink);
+  font: 18px/1.6 var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  /* The search dialog is styled with the site's own names. */
+  --color-bg: var(--paper-light);
+  --color-bg-subtle: var(--paper);
+  --color-bg-muted: var(--accent-fill);
+  --color-border: var(--ink);
+  --color-border-subtle: var(--theor-rule);
+  --color-text: var(--ink);
+  --color-text-muted: var(--muted);
+  --color-text-subtle: var(--muted);
+  --color-overlay: rgba(20, 20, 20, 0.45);
+  --color-highlight: var(--accent-fill);
+}
+
+:root[data-theme="dark"] body.special-body {
+  --special-accent: #f05141;
+}
+
+.special-body ::selection {
+  background: var(--special-accent);
+  color: var(--paper);
+}
+
+.s-main :focus-visible {
+  outline: 2px solid var(--special-accent);
+  outline-offset: 3px;
+}
+
+.s-main p {
+  margin: 0;
+}
+
+.s-main p + p {
+  margin-top: 0.8em;
+}
+
+.s-main strong {
+  color: var(--special-accent);
+  font-weight: 600;
+}
+
+.s-main code {
+  font-family: var(--font-pixel);
+  font-size: 0.85em;
+  -webkit-font-smoothing: none;
+}
+
+.s-main :is(.s-pitch p, .s-text p, .s-try) a:not(.key) {
+  color: var(--cobalt);
+}
+
+/* ---- Margin, text, margin ---- */
+.s-main {
+  position: relative;
+  z-index: 3;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 56px 40px 0;
+}
+
+.s-top,
+.s-main section {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr) 170px;
+  column-gap: 48px;
+}
+
+.s-top {
+  padding-bottom: 72px;
+}
+
+.s-top > * {
+  grid-column: 2 / -1;
+}
+
+.s-badge.meta {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 24px;
+  font-size: 13px;
+  line-height: 1;
+}
+
+.s-badge i {
+  width: 7px;
+  height: 7px;
+  margin-left: 11px;
+  background: var(--special-accent);
+}
+
+.s-top h1 {
+  grid-column: 1 / -1;
+  margin: 0 0 40px;
+  font: 400 clamp(34px, 5.4vw, 76px)/1.08 var(--font-pixel);
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
+  text-wrap: balance;
+  -webkit-font-smoothing: none;
+}
+
+.s-plate {
+  grid-column: 1;
+  align-self: start;
+  aspect-ratio: 1;
+  border: 2px solid var(--ink);
+  --z: 6px;
+  --object-rgb: var(--object);
+  box-shadow: var(--raise);
+}
+
+.s-plate canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.s-top > .s-pitch {
+  grid-column: 2 / -1;
+  max-width: 32em;
+  font-size: 21px;
+  line-height: 1.48;
+}
+
+.s-main .s-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 28px;
+  margin-top: 28px;
+}
+
+.s-actions .key {
+  cursor: pointer;
+}
+
+.s-main .s-try {
+  margin-top: 56px;
+  color: var(--muted);
+}
+
+.s-main section {
+  padding: 40px 0;
+  border-top: 1px solid var(--theor-rule);
+  scroll-margin-top: 24px;
+}
+
+.s-text h2 {
+  margin: 0 0 14px;
+  font: 400 clamp(26px, 2.9vw, 36px)/1.15 var(--font-pixel);
+  text-transform: uppercase;
+  text-wrap: balance;
+  -webkit-font-smoothing: none;
+}
+
+.s-question .s-text h2 {
+  margin-bottom: 4px;
+  font: 600 18px/1.6 var(--font-sans);
+  text-transform: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+.s-address,
+.s-links,
+.s-command {
+  color: var(--muted);
+  font: 13px/1.7 var(--font-pixel);
+  -webkit-font-smoothing: none;
+}
+
+.s-address {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+.s-address .d-tag {
+  --object-rgb: var(--object);
+  text-transform: none;
+}
+
+/* The address being read stays pressed. */
+.s-address .d-tag[aria-pressed="true"] {
+  background: var(--special-accent);
+  --press: 1;
+  translate: var(--press-shift);
+}
+
+.s-address .d-tag[aria-pressed="true"] b {
+  color: var(--paper);
+}
+
+.s-hash {
+  display: block;
+}
+
+.s-links {
+  margin: 0;
+  padding: 6px 0 0;
+  list-style: none;
+}
+
+.s-links a {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.s-links a:hover {
+  color: var(--special-accent);
+}
+
+.s-links .s-hash {
+  padding-left: 16px;
+}
+
+.s-commands {
+  margin: 20px 0 0;
+  padding: 12px 14px;
+  border: 1px solid var(--theor-rule);
+  border-left: 4px solid var(--special-accent);
+  background: var(--paper-light);
+  font: 13px/1.6 var(--font-pixel);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  -webkit-font-smoothing: none;
+}
+
+/* ---- Sections that are not being read ---- */
+.s-main section.is-closed {
+  padding: 8px 0;
+}
+
+.is-closed :is(.s-text, .s-links, .s-hash) {
+  display: none;
+}
+
+.is-closed .s-address {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  align-items: center;
+  gap: 16px;
+  padding: 0;
+}
+
+.is-closed .d-tag {
+  --z: 0px;
+  border-color: var(--theor-rule);
+  background: none;
+}
+
+.is-closed .d-tag:not(:hover) b {
+  color: var(--muted);
+}
+
+/* ---- The command that would print what is on the page ---- */
+.s-command {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  margin: 40px -8px 0 0;
+  padding: 0 8px 18px 0;
+}
+
+.s-command p {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 24px;
+  padding: 9px 16px;
+  border: 2px solid var(--ink);
+  background: var(--paper-light);
+  --z: 5px;
+  --object-rgb: var(--object);
+  box-shadow: var(--raise);
+}
+
+/* Keeps the text behind from showing below the bar. */
+.s-command p::after {
+  content: '';
+  position: absolute;
+  inset: calc(100% + 7px) -10px -20px -2px;
+  background: var(--paper);
+}
+
+.s-command code {
+  margin-right: auto;
+  color: var(--ink);
+  font-size: inherit;
+}
+
+.s-command code [aria-hidden] {
+  color: var(--special-accent);
+}
+
+.s-command b {
+  color: var(--ink);
+  font-weight: 400;
+}
+
+.s-command [hidden] {
+  display: none;
+}
+
+/* Dev server only: a slot nobody has written yet. */
+.copy-empty {
+  padding: 1px 6px;
+  border: 1px dashed var(--special-accent);
+  color: var(--special-accent);
+  font: 13px/1.6 var(--font-pixel);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+@media (max-width: 1000px) {
+  .s-top,
+  .s-main section {
+    grid-template-columns: 150px minmax(0, 1fr);
+    column-gap: 32px;
+  }
+
+  .s-hash {
+    display: none;
+  }
+
+  .s-links {
+    grid-column: 2;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 20px;
+    padding-top: 14px;
+  }
+}
+
+@media (max-width: 640px) {
+  .s-main {
+    padding: 32px 24px 0;
+  }
+
+  .s-top,
+  .s-main section {
+    display: block;
+  }
+
+  .s-top {
+    padding-bottom: 48px;
+  }
+
+  .s-top h1 {
+    margin-bottom: 28px;
+  }
+
+  .s-plate {
+    aspect-ratio: 2;
+    margin-bottom: 32px;
+  }
+
+  .s-top > .s-pitch {
+    font-size: 19px;
+  }
+
+  .s-address {
+    flex-direction: row;
+    align-items: center;
+    gap: 16px;
+    padding: 0 0 18px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.special-html {
+    scroll-behavior: auto;
+  }
+}

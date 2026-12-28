@@ -1,0 +1,184 @@
+---
+// theor.net/projects/special. Preview with `just site`; a push to main publishes it.
+// `@/` paths are the website's, see docs/L1-project-pages.md in repo.home.prj_theornet.
+/**
+ * The page is laid out as a SPECial document: every section shows its address, size and links
+ * in the margins, and pressing an address reads it as `special read --depth 1` would.
+ */
+import './page.css';
+import BrandSeal from '@components/home/BrandSeal.astro';
+import CopySlot from '@components/CopySlot.astro';
+import HomeHeader from '@components/home/HomeHeader.astro';
+import HomeRail from '@components/home/HomeRail.astro';
+import Search from '@components/Search.astro';
+import specialCopy from './copy.json';
+import { readCopy } from '@/lib/copy';
+import { contentHash, tokenCount } from './hash';
+import { getThemeBootScript } from '@/scripts/theme';
+
+const copy = readCopy(specialCopy.text);
+const repoUrl = 'https://github.com/theoryzhenkov/SPECial';
+const pageTitle = 'SPECial · theor.net';
+const description = copy.text('meta.description');
+
+const prompt = `Set up SPECial in this repository.
+1. Install it: cargo install --git ${repoUrl} special-cli
+2. Create special.conf.toml at the root with version = "0.3" and paths = ["docs"].
+3. Add ${repoUrl}/blob/main/assets/special.md to your instructions for this project.
+4. Run special check.`;
+
+const commands = `cargo install --git ${repoUrl} special-cli
+
+# or run it without installing
+nix run github:theoryzhenkov/SPECial -- ls`;
+
+/** Each section and the sections it links to. */
+const LINKS: Record<string, string[]> = {
+  link: [],
+  stale: ['link'],
+  read: ['link'],
+  rules: ['stale'],
+  install: ['rules'],
+  'know-1': ['stale'],
+  'know-2': ['read'],
+  'know-3': ['install'],
+  'know-4': ['install'],
+};
+
+const sections = await Promise.all(
+  Object.entries(LINKS).map(async ([id, links]) => {
+    const slot = id.replace('-', '.');
+    const code = id === 'install' ? `\n${commands}\n` : '';
+    const source = `## ${copy.text(`${slot}.title`)} {#${id}}\n\n${copy.text(`${slot}.text`)}\n${code}`;
+    return {
+      id,
+      slot,
+      links,
+      question: slot.startsWith('know'),
+      inbound: Object.keys(LINKS).filter((from) => LINKS[from]!.includes(id)),
+      tokens: tokenCount(source),
+      hash: await contentHash(source),
+    };
+  }),
+);
+const hashes = Object.fromEntries(sections.map(({ id, hash }) => [id, hash]));
+const total = sections.reduce((sum, { tokens }) => sum + tokens, 0);
+---
+<!DOCTYPE html>
+<html lang="en" class="special-html">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="generator" content={Astro.generator} />
+    <meta name="color-scheme" content="light dark" />
+    <title>{pageTitle}</title>
+    <meta name="description" content={description} />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preload" href="/fonts/brand/departure-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/brand/instrument-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <meta property="og:title" content={pageTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://theor.net/projects/special" />
+    <meta property="og:site_name" content="theor.net" />
+    <script is:inline set:html={getThemeBootScript()}></script>
+    <script>
+      import { initializeTheme } from '@/scripts/theme';
+      initializeTheme();
+    </script>
+    <script defer src="https://stats.theor.net/script.js"></script>
+  </head>
+
+  <body class="special-body">
+    <HomeHeader current="projects" />
+
+    <main class="s-main" data-document>
+      <header class="s-top">
+        <p class="s-badge meta"><BrandSeal project="special" size={22} /><b>special</b><i></i>v0.3.0</p>
+        <h1><CopySlot name="top.headline" html={copy.inline('top.headline')} /></h1>
+        <div class="s-plate">
+          <canvas data-life="special" data-seed="special-v03" data-regrow aria-hidden="true"></canvas>
+        </div>
+        <div class="s-pitch">
+          <CopySlot name="top.pitch" html={copy.block('top.pitch')} />
+          <p class="s-actions">
+            <button type="button" class="key" data-copy={prompt}>copy install prompt</button>
+            <a class="key key-quiet" href={repoUrl}>github →</a>
+          </p>
+        </div>
+        <p class="s-try"><CopySlot name="try" html={copy.inline('try')} /></p>
+      </header>
+
+      {sections.map(({ id, slot, links, inbound, question, tokens, hash }) => (
+        <section id={id} class:list={{ 's-question': question }} data-tokens={tokens} data-links={links.join(' ')}>
+          <div class="s-address">
+            <button type="button" class="d-tag meta" data-read={id} aria-pressed="false"><b>#{id}</b></button>
+            <span>{tokens}t <span class="s-hash">{hash}</span></span>
+          </div>
+          <div class="s-text">
+            <h2><CopySlot name={`${slot}.title`} html={copy.inline(`${slot}.title`)} /></h2>
+            <CopySlot name={`${slot}.text`} html={copy.block(`${slot}.text`)} />
+            {id === 'install' && <pre class="s-commands">{commands}</pre>}
+          </div>
+          <ul class="s-links">
+            {links.map((target) => <li><a href={`#${target}`}>→ #{target}</a><span class="s-hash">@{hashes[target]}</span></li>)}
+            {inbound.map((from) => <li><a href={`#${from}`}>← #{from}</a></li>)}
+          </ul>
+        </section>
+      ))}
+
+      <div class="s-command" aria-live="polite">
+        <p data-bar hidden>
+          <code><span aria-hidden="true">$ </span><span data-command></span></code>
+          <span><b data-read-tokens></b> of {total}t</span>
+          <button type="button" class="d-tag meta" data-all><b>read all</b></button>
+        </p>
+      </div>
+    </main>
+
+    <HomeRail current="projects" />
+    <Search />
+
+    <script>
+      import '@/scripts/home-life';
+      import '@/scripts/home-cursor';
+
+      const root = document.querySelector<HTMLElement>('[data-document]')!;
+      const sections = [...root.querySelectorAll<HTMLElement>('section[id]')];
+      const bar = root.querySelector<HTMLElement>('[data-bar]')!;
+
+      function read(id?: string) {
+        const target = sections.find((section) => section.id === id);
+        const wanted = new Set(target ? [id, ...target.dataset.links!.split(' ')] : sections.map((s) => s.id));
+        const before = target?.getBoundingClientRect().top ?? 0;
+        let tokens = 0;
+        for (const section of sections) {
+          const open = wanted.has(section.id);
+          section.classList.toggle('is-closed', !open);
+          section.querySelector('[data-read]')!.setAttribute('aria-pressed', String(section === target));
+          if (open) tokens += Number(section.dataset.tokens);
+        }
+        root.querySelector('[data-command]')!.textContent = `special read page#${id} --depth 1`;
+        root.querySelector('[data-read-tokens]')!.textContent = String(tokens);
+        bar.hidden = !target;
+        // Sections above may have closed, so keep the pressed address under the pointer.
+        if (target) window.scrollBy({ top: target.getBoundingClientRect().top - before, behavior: 'instant' });
+      }
+
+      for (const button of root.querySelectorAll<HTMLButtonElement>('[data-read]')) {
+        button.addEventListener('click', () => read(button.ariaPressed === 'true' ? undefined : button.dataset.read));
+      }
+      for (const link of root.querySelectorAll('.s-links a')) link.addEventListener('click', () => read());
+      bar.querySelector('button')!.addEventListener('click', () => read());
+
+      for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy]')) {
+        const label = button.textContent;
+        button.addEventListener('click', async () => {
+          await navigator.clipboard.writeText(button.dataset.copy!);
+          button.textContent = 'copied';
+          setTimeout(() => (button.textContent = label), 1400);
+        });
+      }
+    </script>
+  </body>
+</html>
