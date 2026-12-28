@@ -31,8 +31,7 @@ jobs:
       - name: Dogfood special check on repo specs
         working-directory: .
         run: |
-          ./cli/target/debug/special check --no-coverage --strict
-          ./cli/target/debug/special check docs/L1-tooling docs/files/L3-files-hashing
+          ./cli/target/debug/special check --strict
 
   docs:
     runs-on: ubuntu-latest

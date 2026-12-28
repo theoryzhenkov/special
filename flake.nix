@@ -25,12 +25,12 @@
         let
           special = pkgs.rustPlatform.buildRustPackage {
             pname = "special";
-            version = "0.2.0";
+            version = "0.3.0";
             src = pkgs.lib.cleanSource ./cli;
             cargoLock.lockFile = ./cli/Cargo.lock;
             nativeCheckInputs = [ pkgs.git ];
             meta = {
-              description = "CLI for the SPECial 0.2 specification standard";
+              description = "CLI for the SPECial 0.3 link graph and query engine";
               homepage = "https://theoryzhenkov.github.io/SPECial/";
               license = pkgs.lib.licenses.mit;
               mainProgram = "special";
@@ -62,8 +62,7 @@
             inherit special;
             spec-check = pkgs.runCommand "special-spec-check" { } ''
               cd ${repoSrc}
-              ${pkgs.lib.getExe special} check --no-coverage --strict
-              ${pkgs.lib.getExe special} check docs/L1-tooling docs/files/L3-files-hashing
+              ${pkgs.lib.getExe special} check --strict
               touch $out
             '';
           };

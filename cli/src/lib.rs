@@ -1,268 +1,264 @@
 pub mod check;
 pub mod commands;
 pub mod config;
-pub mod coverage;
 pub mod error;
+pub mod graph;
 pub mod hash;
 pub mod model;
-pub mod project;
 pub mod review;
 pub mod vcs;
 
 use crate::check::CheckOptions;
-use crate::commands::{CommandOutput, JSON_SCHEMA};
-use crate::config::Config;
+use crate::commands::{CommandOutput, JSON_SCHEMA, LsOptions, ReadOptions};
 use crate::error::CliError;
-use crate::project::Project;
+use crate::graph::Graph;
 use clap::{Parser, Subcommand};
 use serde::Serialize;
 use std::path::Path;
 
-#[derive(Parser, Debug)]
-#[command(name = "special", version, about = "SPECial 0.2 specification CLI")]
+#[derive(Debug, Parser)]
+#[command(
+    name = "special",
+    version,
+    about = "Verified link graph and section-query engine for Markdown and code (SPECial 0.3)"
+)]
 pub struct Cli {
-    /// Emit machine-readable JSON (schema 1) to stdout.
+    /// Emit machine-readable JSON (schema 2)
     #[arg(long, global = true)]
     pub json: bool,
 
     #[command(subcommand)]
-    pub command: Commands,
+    pub command: Command,
 }
 
-#[derive(Subcommand, Debug)]
-pub enum Commands {
-    /// List specs with scope, type, status, body token size, and summary.
+#[derive(Debug, Subcommand)]
+pub enum Command {
+    /// List nodes matching filters
     Ls {
-        /// Optional directories (domains) to filter by.
-        dirs: Vec<String>,
-        /// Filter by scope (root, L0, L1, L2, L3).
+        /// Restrict to files under these paths
+        paths: Vec<String>,
+        /// Match docs whose `code` globs cover these files, or nodes linked to/from them
+        #[arg(long = "for", value_name = "FILE")]
+        for_files: Vec<String>,
+        /// Match nodes containing a link to this target
+        #[arg(long, value_name = "TARGET")]
+        inbound: Option<String>,
+        /// Match nodes linked from this target
+        #[arg(long, value_name = "TARGET")]
+        outbound: Option<String>,
+        /// Only list nodes with stale links
         #[arg(long)]
-        scope: Option<String>,
-        /// Filter by document type (PLAN, ISSUE, RFC, DEVIATION, etc.).
-        #[arg(long = "type")]
-        doc_type: Option<String>,
-        /// Filter to specs whose `code` globs match any of these project-relative paths.
-        #[arg(long = "code", num_args = 1..)]
-        code: Vec<String>,
+        stale: bool,
+        /// Filter by frontmatter field (`key=value`, repeatable)
+        #[arg(long = "field", value_name = "KEY=VAL")]
+        fields: Vec<String>,
+        /// Only list ephemeral nodes
+        #[arg(long, conflicts_with = "all")]
+        ephemeral: bool,
+        /// Include ephemeral nodes alongside permanent nodes
+        #[arg(long)]
+        all: bool,
+        /// Show sections/regions with token sizes and hashes
+        #[arg(long)]
+        sections: bool,
+        /// Include code nodes carrying @special markers
+        #[arg(long)]
+        code: bool,
     },
-    /// Read files, sections, or assertions; optionally bundle depends and context.
+
+    /// Read files, Markdown sections, or code regions with bounded link expansion
     Read {
-        /// Targets as `path` or `path#id`.
+        /// Targets (`path` or `path#id`)
         targets: Vec<String>,
-        /// Bundle `depends` and `context` targets up to N hops (default 0).
-        #[arg(long, short = 'd', default_value_t = 0)]
+        /// Follow bundle=true links up to N hops
+        #[arg(long, default_value_t = 0)]
         depth: usize,
-        /// Print resolved targets and token totals without bodies.
+        /// Stop expanding further hops once total tokens would exceed this limit
+        #[arg(long = "max-tokens", value_name = "TOKENS")]
+        max_tokens: Option<usize>,
+        /// List resolved targets and token totals without bodies
         #[arg(long)]
         paths: bool,
-        /// Print frontmatter only.
+        /// Print metadata, links, and hashes instead of bodies
         #[arg(long)]
         meta: bool,
     },
-    /// Validate specs, references, staleness, budgets, and assertion coverage.
+
+    /// Validate the link graph and active profile
     Check {
-        /// Exit 1 on warnings as well as errors.
+        /// Limit findings to these paths
+        paths: Vec<String>,
+        /// Exit 1 on warnings as well as errors
         #[arg(long)]
         strict: bool,
-        /// Skip assertion-coverage checks and test scanning.
-        #[arg(long)]
-        no_coverage: bool,
-        /// Suppress specific rules (full `path#id` or bare `id`).
-        #[arg(long = "ignore")]
-        ignore: Vec<String>,
-        /// Optional spec files to filter reported findings to.
-        paths: Vec<String>,
-    },
-    /// List stale `depends` entries (with `local` when set), optionally diffing VCS history.
-    Stale {
-        /// Show unified diff of each stale target since its recorded `seen` hash.
+        /// Attach VCS unified diffs for stale links
         #[arg(long)]
         diff: bool,
-        /// Also report advisory VCS code drift for files matching spec `code` globs.
-        #[arg(long)]
-        code: bool,
-        /// Optional spec files to inspect.
-        paths: Vec<String>,
+        /// Suppress findings with this rule ID (repeatable)
+        #[arg(long = "ignore", value_name = "RULE")]
+        ignore: Vec<String>,
+        /// Skip findings originating from ephemeral files
+        #[arg(long = "no-ephemeral")]
+        no_ephemeral: bool,
     },
-    /// Record reviews by updating `seen` hashes in frontmatter.
+
+    /// Update stale @seen hashes in frontmatter and inline code comments
     Review {
-        /// Update `seen` on every SPECial file in the project.
-        #[arg(long)]
-        all: bool,
-        /// Limit updates to `depends` entries naming these targets.
-        #[arg(long = "only")]
+        /// Files to review
+        paths: Vec<String>,
+        /// Restrict updates to links targeting these addresses (repeatable)
+        #[arg(long = "only", value_name = "TARGET")]
         only: Vec<String>,
-        /// Spec files to update.
-        paths: Vec<String>,
-    },
-    /// List files whose `depends` name a target (computed strictly from `depends`).
-    Dependents {
-        /// Target as `path` or `path#id`.
-        target: String,
-    },
-    /// List standing rows from `type: DEVIATION` registers, optionally filtered by target.
-    Deviations {
-        /// Include superseded and reconciled-into-spec rows as well as accepted ones.
+        /// Review all scanned files
         #[arg(long)]
         all: bool,
-        /// Optional spec targets (`path` or `path#id`) to filter `Ref` by.
-        targets: Vec<String>,
-    },
-    /// List assertions, severities, and linked test coverage.
-    Assertions {
-        /// Show only assertions with no linked test.
-        #[arg(long)]
-        uncovered: bool,
-        /// Optional spec files to inspect.
-        paths: Vec<String>,
-    },
-    /// Print the 12-hex content hash of a file, section, or assertion.
-    Hash {
-        /// Target as `path` or `path#id`.
-        target: String,
     },
 }
 
-impl Commands {
+impl Command {
     pub fn name(&self) -> &'static str {
         match self {
-            Commands::Ls { .. } => "ls",
-            Commands::Read { .. } => "read",
-            Commands::Check { .. } => "check",
-            Commands::Stale { .. } => "stale",
-            Commands::Review { .. } => "review",
-            Commands::Dependents { .. } => "dependents",
-            Commands::Deviations { .. } => "deviations",
-            Commands::Assertions { .. } => "assertions",
-            Commands::Hash { .. } => "hash",
+            Command::Ls { .. } => "ls",
+            Command::Read { .. } => "read",
+            Command::Check { .. } => "check",
+            Command::Review { .. } => "review",
         }
     }
 }
 
-#[derive(Serialize)]
-struct ErrorJson<'a> {
-    schema: u32,
-    command: &'a str,
-    error: String,
-}
-
-/// Run the CLI from an explicit argv slice and working directory (testable seam).
-pub fn run_from<I, T>(args: I, cwd: &Path) -> (String, String, i32)
+pub fn run_from_args<I, S>(args: I, cwd: &Path) -> CommandOutput
 where
-    I: IntoIterator<Item = T>,
-    T: Into<std::ffi::OsString> + Clone,
+    I: IntoIterator<Item = S>,
+    S: Into<std::ffi::OsString> + Clone,
 {
     let raw_args: Vec<String> = args
         .into_iter()
-        .map(|a| a.into().to_string_lossy().into_owned())
+        .map(|s| s.into().to_string_lossy().into_owned())
         .collect();
     let wants_json = raw_args.iter().any(|a| a == "--json");
 
     let cli = match Cli::try_parse_from(&raw_args) {
         Ok(c) => c,
-        Err(err) => {
+        Err(e) => {
             use clap::error::ErrorKind;
-            match err.kind() {
+            match e.kind() {
                 ErrorKind::DisplayHelp | ErrorKind::DisplayVersion => {
-                    return (err.to_string(), String::new(), 0);
+                    return CommandOutput {
+                        stdout: e.to_string(),
+                        exit_code: 0,
+                    };
                 }
                 _ => {
-                    if wants_json {
-                        let cmd = raw_args
-                            .iter()
-                            .skip(1)
-                            .find(|a| !a.starts_with('-'))
-                            .map(|s| s.as_str())
-                            .unwrap_or("special");
-                        let j = serde_json::to_string_pretty(&ErrorJson {
-                            schema: JSON_SCHEMA,
-                            command: cmd,
-                            error: err.to_string().trim().to_string(),
-                        })
-                        .unwrap_or_default()
-                            + "\n";
-                        return (j, String::new(), 2);
-                    }
-                    return (String::new(), err.to_string(), 2);
+                    return format_error(
+                        raw_args.get(1).map(|s| s.as_str()).unwrap_or("special"),
+                        wants_json,
+                        CliError::Usage(e.to_string().trim().to_string()),
+                    );
                 }
             }
         }
     };
 
     let cmd_name = cli.command.name();
-    match dispatch(cli, cwd) {
-        Ok(CommandOutput { stdout, exit_code }) => (stdout, String::new(), exit_code),
-        Err(err) => {
-            let code = err.exit_code();
-            if wants_json {
-                let j = serde_json::to_string_pretty(&ErrorJson {
-                    schema: JSON_SCHEMA,
-                    command: cmd_name,
-                    error: err.to_string(),
-                })
-                .unwrap_or_default()
-                    + "\n";
-                (j, String::new(), code)
-            } else {
-                (String::new(), format!("error: {err}\n"), code)
-            }
+    match dispatch(&cli, cwd) {
+        Ok(out) => out,
+        Err(err) => format_error(cmd_name, cli.json, err),
+    }
+}
+
+fn dispatch(cli: &Cli, cwd: &Path) -> Result<CommandOutput, CliError> {
+    let mut graph = Graph::load(cwd)?;
+    match &cli.command {
+        Command::Ls {
+            paths,
+            for_files,
+            inbound,
+            outbound,
+            stale,
+            fields,
+            ephemeral,
+            all,
+            sections,
+            code,
+        } => commands::cmd_ls(
+            &mut graph,
+            &LsOptions {
+                paths: paths.clone(),
+                for_files: for_files.clone(),
+                inbound: inbound.clone(),
+                outbound: outbound.clone(),
+                stale: *stale,
+                fields: fields.clone(),
+                ephemeral: *ephemeral,
+                all: *all,
+                sections: *sections,
+                code: *code,
+                json: cli.json,
+            },
+        ),
+        Command::Read {
+            targets,
+            depth,
+            max_tokens,
+            paths,
+            meta,
+        } => commands::cmd_read(
+            &mut graph,
+            &ReadOptions {
+                targets: targets.clone(),
+                depth: *depth,
+                max_tokens: *max_tokens,
+                paths_only: *paths,
+                meta_only: *meta,
+                json: cli.json,
+            },
+        ),
+        Command::Check {
+            paths,
+            strict,
+            diff,
+            ignore,
+            no_ephemeral,
+        } => commands::cmd_check(
+            &mut graph,
+            &CheckOptions {
+                paths: paths.clone(),
+                ignore_rules: ignore.clone(),
+                no_ephemeral: *no_ephemeral,
+                diff: *diff,
+            },
+            *strict,
+            cli.json,
+        ),
+        Command::Review { paths, only, all } => {
+            commands::cmd_review(&mut graph, paths, *all, only, cli.json)
         }
     }
 }
 
-fn dispatch(cli: Cli, cwd: &Path) -> Result<CommandOutput, CliError> {
-    let config = Config::discover(cwd)?;
-    let mut project = Project::load(config)?;
-
-    match cli.command {
-        Commands::Ls {
-            dirs,
-            scope,
-            doc_type,
-            code,
-        } => commands::cmd_ls(
-            &project,
-            &dirs,
-            scope.as_deref(),
-            doc_type.as_deref(),
-            &code,
-            cli.json,
-        ),
-        Commands::Read {
-            targets,
-            depth,
-            paths,
-            meta,
-        } => commands::cmd_read(&mut project, &targets, depth, paths, meta, cli.json),
-        Commands::Check {
-            strict,
-            no_coverage,
-            ignore,
-            paths,
-        } => {
-            let opts = CheckOptions {
-                strict,
-                no_coverage,
-                ignore_rules: ignore,
-                filter_files: paths,
-            };
-            commands::cmd_check(&mut project, &opts, cli.json)
+fn format_error(cmd_name: &str, json: bool, err: CliError) -> CommandOutput {
+    let code = err.exit_code();
+    if json {
+        #[derive(Serialize)]
+        struct ErrResp<'a> {
+            schema: u32,
+            command: &'a str,
+            error: String,
         }
-        Commands::Stale { diff, code, paths } => {
-            commands::cmd_stale(&mut project, &paths, diff, code, cli.json)
+        let body = serde_json::to_string_pretty(&ErrResp {
+            schema: JSON_SCHEMA,
+            command: cmd_name,
+            error: err.to_string(),
+        })
+        .unwrap_or_else(|_| format!("{{\"schema\":{JSON_SCHEMA},\"error\":\"{err}\"}}"));
+        CommandOutput {
+            stdout: format!("{body}\n"),
+            exit_code: code,
         }
-        Commands::Review { all, only, paths } => {
-            commands::cmd_review(&mut project, &paths, &only, all, cli.json)
+    } else {
+        CommandOutput {
+            stdout: format!("error: {err}\n"),
+            exit_code: code,
         }
-        Commands::Dependents { target } => {
-            commands::cmd_dependents(&mut project, &target, cli.json)
-        }
-        Commands::Deviations { all, targets } => {
-            commands::cmd_deviations(&project, &targets, all, cli.json)
-        }
-        Commands::Assertions { uncovered, paths } => {
-            commands::cmd_assertions(&project, &paths, uncovered, cli.json)
-        }
-        Commands::Hash { target } => commands::cmd_hash(&mut project, &target, cli.json),
     }
 }

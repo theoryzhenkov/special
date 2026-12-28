@@ -1,16 +1,16 @@
 use std::fmt;
 
-/// Exit codes per `docs/L1-tooling#exit-codes`:
+/// Exit codes per `docs/L1-cli#invocation`:
 /// - 0: success
-/// - 1: check found errors or a named target is missing
-/// - 2: usage, configuration, or read/write error
+/// - 1: check found errors (or warnings under `--strict`), or a named target is missing
+/// - 2: usage, configuration, version-gate, or I/O error
 #[derive(Debug)]
 pub enum CliError {
-    /// Exit code 1: named target missing or validation failure.
+    /// Exit code 1: named target missing.
     MissingTarget(String),
     /// Exit code 2: invalid CLI arguments or usage.
     Usage(String),
-    /// Exit code 2: configuration or version-gate error.
+    /// Exit code 2: configuration, profile, or version-gate error.
     Config(String),
     /// Exit code 2: filesystem or I/O error.
     Io(String),

@@ -1,34 +1,34 @@
-use crate::config::normalize_spec_path;
-use crate::coverage::CoverageIndex;
-use crate::error::CliError;
-use crate::hash;
-use crate::model::{Lifecycle, SpecDoc, Target};
-use crate::project::Project;
+use crate::config::normalize_path;
+use crate::graph::Graph;
+use crate::model::{NodeKind, Target};
+use crate::vcs::{self, DiffOutcome};
 use serde::Serialize;
+use serde_json::Value as JsonValue;
 use std::collections::HashSet;
 
-pub const RULE_FRONTMATTER_YAML: &str = "docs/files/L2-files#frontmatter-yaml";
-pub const RULE_REQUIRED_FIELDS: &str = "docs/files/L1-files#required-fields";
-pub const RULE_SCOPE_PREFIX: &str = "docs/files/L2-files#scope-prefix";
-pub const RULE_DANGLING_REF: &str = "docs/files/L1-files#dangling-ref";
-pub const RULE_STALENESS: &str = "docs/files/L1-files#staleness-rule";
-pub const RULE_ANCHOR_NAMESPACE: &str = "docs/files/L1-files#anchor-namespace";
-pub const RULE_NO_PERM_ON_EPH: &str = "docs/files/L1-files-typed#no-permanent-on-ephemeral";
-pub const RULE_SATISFIES_EXIST: &str = "docs/files/L1-files-typed#satisfies-ids-exist";
-pub const RULE_MUST_COVERAGE: &str = "docs/files/L2-files-assertions#must-coverage";
-pub const RULE_NO_REGISTER_STATUS: &str = "docs/L1-divergence#no-register-status";
-pub const RULE_DEPENDS_ON_CITED: &str = "docs/L1-divergence#depends-on-cited";
-pub const RULE_DISPOSITION_VALUES: &str = "docs/L1-divergence#disposition-values";
-pub const RULE_NARROW_DEPENDS: &str = "docs/files/L1-files#narrow-depends";
-pub const RULE_SIZE_BUDGET: &str = "docs/L1-documentation-style#size-budget";
-
-const VALID_DISPOSITIONS: &[&str] = &["accepted", "superseded", "reconciled-into-spec"];
+pub const RULE_DANGLING_LINK: &str = "dangling-link";
+pub const RULE_STALE_LINK: &str = "stale-link";
+pub const RULE_DUPLICATE_ID: &str = "duplicate-id";
+pub const RULE_INVALID_SYNTAX: &str = "invalid-syntax";
+pub const RULE_MISSING_FIELD: &str = "missing-field";
+pub const RULE_INVALID_FIELD: &str = "invalid-field";
+pub const RULE_FILENAME_PREFIX: &str = "filename-prefix";
+pub const RULE_SIZE_BUDGET: &str = "size-budget";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Severity {
     Error,
     Warning,
+}
+
+impl Severity {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Severity::Error => "error",
+            Severity::Warning => "warning",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -39,450 +39,165 @@ pub struct Finding {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub line: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub target: Option<String>,
+    pub source: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub local: Option<String>,
+    pub target: Option<String>,
     pub message: String,
+    pub diff: Option<String>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct CheckOptions {
-    pub strict: bool,
-    pub no_coverage: bool,
+    pub paths: Vec<String>,
     pub ignore_rules: Vec<String>,
-    pub filter_files: Vec<String>,
+    pub no_ephemeral: bool,
+    pub diff: bool,
 }
 
-pub fn run_checks(project: &mut Project, opts: &CheckOptions) -> Result<Vec<Finding>, CliError> {
-    let mut ignored = HashSet::new();
-    for r in &project.config.ignore_rules {
-        ignored.insert(r.trim().to_string());
-    }
+pub fn run_check(graph: &mut Graph, opts: &CheckOptions) -> Vec<Finding> {
+    let mut ignored: HashSet<String> = graph.config.ignore_rules.iter().cloned().collect();
     for r in &opts.ignore_rules {
-        ignored.insert(r.trim().to_string());
+        ignored.insert(r.clone());
     }
 
-    let filter_set: HashSet<String> = opts
-        .filter_files
-        .iter()
-        .map(|p| normalize_spec_path(p))
-        .collect();
+    let path_filters: Vec<String> = opts.paths.iter().map(|p| normalize_path(p)).collect();
+    let node_paths: Vec<String> = graph.nodes.keys().cloned().collect();
+    let fields_cfg = graph.config.fields.clone();
 
-    // Validate explicitly requested filter paths exist.
-    for path in &filter_set {
-        if !project.docs.contains_key(path) {
-            return Err(CliError::MissingTarget(format!(
-                "spec file not found in configured paths: {path}"
-            )));
-        }
-    }
+    let mut findings = Vec::new();
 
-    let coverage = if opts.no_coverage
-        || is_ignored(RULE_MUST_COVERAGE, &ignored) && is_ignored(RULE_DANGLING_REF, &ignored)
-    {
-        None
-    } else {
-        Some(CoverageIndex::scan(project)?)
-    };
+    for path in node_paths {
+        let Some(node) = graph.nodes.get(&path).cloned() else {
+            continue;
+        };
 
-    let doc_paths: Vec<String> = project.docs.keys().cloned().collect();
-    let mut findings: Vec<Finding> = Vec::new();
-
-    for path in &doc_paths {
-        let doc = project.docs.get(path).unwrap().clone();
-
-        // 1. frontmatter-yaml
-        if !doc.has_frontmatter {
-            push_finding(
-                &mut findings,
-                &ignored,
-                Finding {
-                    rule: RULE_FRONTMATTER_YAML.into(),
-                    severity: Severity::Error,
-                    file: doc.path.clone(),
-                    line: Some(1),
-                    target: None,
-                    local: None,
-                    message: "frontmatter missing (expected YAML between --- lines)".into(),
-                },
-            );
-            // Still check duplicate anchors in body, skip frontmatter-dependent checks.
-            check_duplicate_ids(&doc, &ignored, &mut findings);
+        if opts.no_ephemeral && node.ephemeral {
             continue;
         }
-        if let Some(ref fm_err) = doc.frontmatter_error {
-            push_finding(
-                &mut findings,
-                &ignored,
-                Finding {
-                    rule: RULE_FRONTMATTER_YAML.into(),
-                    severity: Severity::Error,
-                    file: doc.path.clone(),
-                    line: Some(1),
-                    target: None,
-                    local: None,
-                    message: fm_err.clone(),
-                },
-            );
-            check_duplicate_ids(&doc, &ignored, &mut findings);
+        if !path_filters.is_empty() && !matches_any_path(&node.path, &path_filters) {
             continue;
         }
 
-        // 2. required-fields
-        if doc.scope.as_deref().is_none_or(|s| s.trim().is_empty()) {
+        // 1. Core: syntax issues (malformed YAML frontmatter, unclosed/mismatched regions).
+        for issue in &node.syntax_issues {
             push_finding(
                 &mut findings,
                 &ignored,
                 Finding {
-                    rule: RULE_REQUIRED_FIELDS.into(),
+                    rule: RULE_INVALID_SYNTAX.to_string(),
                     severity: Severity::Error,
-                    file: doc.path.clone(),
-                    line: Some(1),
+                    file: node.path.clone(),
+                    line: Some(issue.line),
+                    source: None,
                     target: None,
-                    local: None,
-                    message: "missing required frontmatter field `scope`".into(),
+                    message: issue.message.clone(),
+                    diff: None,
                 },
             );
         }
-        if doc.summary.as_deref().is_none_or(|s| s.trim().is_empty()) {
+
+        // 2. Core: duplicate IDs in one file.
+        for (dup_id, line) in &node.duplicate_ids {
             push_finding(
                 &mut findings,
                 &ignored,
                 Finding {
-                    rule: RULE_REQUIRED_FIELDS.into(),
+                    rule: RULE_DUPLICATE_ID.to_string(),
                     severity: Severity::Error,
-                    file: doc.path.clone(),
-                    line: Some(1),
-                    target: None,
-                    local: None,
-                    message: "missing required frontmatter field `summary`".into(),
+                    file: node.path.clone(),
+                    line: Some(*line),
+                    source: None,
+                    target: Some(format!("{}#{dup_id}", node.path)),
+                    message: format!("duplicate anchor or region ID `{dup_id}`"),
+                    diff: None,
                 },
             );
         }
 
-        // 3. scope-prefix
-        if let Some(ref scope) = doc.scope {
-            if !scope_matches_filename(scope, &doc.stem, &doc.path, &project.config.root) {
-                push_finding(
-                    &mut findings,
-                    &ignored,
-                    Finding {
-                        rule: RULE_SCOPE_PREFIX.into(),
-                        severity: Severity::Error,
-                        file: doc.path.clone(),
-                        line: Some(1),
-                        target: None,
-                        local: None,
-                        message: format!(
-                            "scope `{scope}` disagrees with filename `{}.md`",
-                            doc.stem
-                        ),
-                    },
-                );
-            }
-        }
-
-        // 4. anchor-namespace (duplicate IDs in file)
-        check_duplicate_ids(&doc, &ignored, &mut findings);
-
-        // 5. depends checks: dangling-ref, staleness-rule, no-permanent-on-ephemeral, narrow-depends
-        let doc_lifecycle = doc.effective_lifecycle();
-        for dep in &doc.depends {
-            let target = dep.target();
-            let target_disp = dep.target_display();
-
-            // narrow-depends: root index is not a dependency target
-            if dep.path == project.config.root {
-                push_finding(
-                    &mut findings,
-                    &ignored,
-                    Finding {
-                        rule: RULE_NARROW_DEPENDS.into(),
-                        severity: Severity::Warning,
-                        file: doc.path.clone(),
-                        line: dep.line,
-                        target: Some(target_disp.clone()),
-                        local: dep.local.clone(),
-                        message: format!("depends targets root index `{}`", project.config.root),
-                    },
-                );
-            }
-
-            // local anchor must exist in current file
-            if let Some(ref local_id) = dep.local {
-                if hash::extract(&doc.body, local_id).is_none() {
-                    push_finding(
-                        &mut findings,
-                        &ignored,
-                        Finding {
-                            rule: RULE_DANGLING_REF.into(),
-                            severity: Severity::Error,
-                            file: doc.path.clone(),
-                            line: dep.line,
-                            target: Some(target_disp.clone()),
-                            local: Some(local_id.clone()),
-                            message: format!(
-                                "dangling local anchor `#{local_id}` in `{}`",
-                                doc.path
-                            ),
-                        },
-                    );
-                }
-            }
-
-            // target file & optional section/assertion
-            let target_doc = project.get_or_load_doc(&dep.path).cloned();
-            let Some(tdoc) = target_doc else {
-                push_finding(
-                    &mut findings,
-                    &ignored,
-                    Finding {
-                        rule: RULE_DANGLING_REF.into(),
-                        severity: Severity::Error,
-                        file: doc.path.clone(),
-                        line: dep.line,
-                        target: Some(target_disp),
-                        local: dep.local.clone(),
-                        message: format!("dangling dependency: file `{}` not found", dep.path),
-                    },
-                );
-                continue;
+        // 3. Core: dangling links and stale links.
+        for link in &node.links {
+            let source_addr = match &link.local {
+                Some(loc) => Some(format!("{}#{loc}", node.path)),
+                None => Some(node.path.clone()),
             };
 
-            // no-permanent-on-ephemeral
-            if doc_lifecycle == Lifecycle::Permanent
-                && tdoc.effective_lifecycle() == Lifecycle::Ephemeral
+            // Verify `local` exists in this file (when specified in frontmatter).
+            if let Some(loc) = &link.local
+                && !node.sections.iter().any(|s| s.id == *loc)
             {
                 push_finding(
                     &mut findings,
                     &ignored,
                     Finding {
-                        rule: RULE_NO_PERM_ON_EPH.into(),
+                        rule: RULE_DANGLING_LINK.to_string(),
                         severity: Severity::Error,
-                        file: doc.path.clone(),
-                        line: dep.line,
-                        target: Some(target_disp.clone()),
-                        local: dep.local.clone(),
-                        message: format!(
-                            "permanent file depends on ephemeral file `{}`",
-                            tdoc.path
-                        ),
+                        file: node.path.clone(),
+                        line: Some(link.line),
+                        source: source_addr.clone(),
+                        target: Some(format!("{}#{loc}", node.path)),
+                        message: format!("local section `{loc}` not found in `{}`", node.path),
+                        diff: None,
                     },
                 );
             }
 
-            let resolved_text = match &target.section {
-                None => Some(tdoc.body.clone()),
-                Some(sec) => hash::extract(&tdoc.body, sec),
-            };
-
-            let Some(text) = resolved_text else {
-                push_finding(
-                    &mut findings,
-                    &ignored,
-                    Finding {
-                        rule: RULE_DANGLING_REF.into(),
-                        severity: Severity::Error,
-                        file: doc.path.clone(),
-                        line: dep.line,
-                        target: Some(target_disp),
-                        local: dep.local.clone(),
-                        message: format!(
-                            "dangling dependency: anchor or assertion `{}` not found (or ambiguous)",
-                            target.display()
-                        ),
-                    },
-                );
-                continue;
-            };
-
-            let current_hash = hash::content_hash(&text);
-            match &dep.seen {
+            let target_disp = link.target.display();
+            match graph.resolve_target(&link.target) {
                 None => {
                     push_finding(
                         &mut findings,
                         &ignored,
                         Finding {
-                            rule: RULE_STALENESS.into(),
+                            rule: RULE_DANGLING_LINK.to_string(),
                             severity: Severity::Error,
-                            file: doc.path.clone(),
-                            line: dep.line,
-                            target: Some(target_disp),
-                            local: dep.local.clone(),
-                            message: format!("stale: seen missing, now {current_hash}"),
+                            file: node.path.clone(),
+                            line: Some(link.line),
+                            source: source_addr,
+                            target: Some(target_disp.clone()),
+                            message: format!("dangling link target `{target_disp}`"),
+                            diff: None,
                         },
                     );
                 }
-                Some(seen) if seen != &current_hash => {
-                    push_finding(
-                        &mut findings,
-                        &ignored,
-                        Finding {
-                            rule: RULE_STALENESS.into(),
-                            severity: Severity::Error,
-                            file: doc.path.clone(),
-                            line: dep.line,
-                            target: Some(target_disp),
-                            local: dep.local.clone(),
-                            message: format!("stale: seen {seen}, now {current_hash}"),
-                        },
-                    );
-                }
-                Some(_) => {}
-            }
-        }
-
-        // 6. context dangling-ref
-        for (raw_ctx, line) in &doc.context {
-            let Some(target) = Target::parse(raw_ctx) else {
-                push_finding(
-                    &mut findings,
-                    &ignored,
-                    Finding {
-                        rule: RULE_DANGLING_REF.into(),
-                        severity: Severity::Error,
-                        file: doc.path.clone(),
-                        line: *line,
-                        target: Some(raw_ctx.clone()),
-                        local: None,
-                        message: format!("invalid context target `{raw_ctx}`"),
-                    },
-                );
-                continue;
-            };
-            if project.resolve_target_text(&target).is_none() {
-                push_finding(
-                    &mut findings,
-                    &ignored,
-                    Finding {
-                        rule: RULE_DANGLING_REF.into(),
-                        severity: Severity::Error,
-                        file: doc.path.clone(),
-                        line: *line,
-                        target: Some(target.display()),
-                        local: None,
-                        message: format!("dangling context reference `{}`", target.display()),
-                    },
-                );
-            }
-        }
-
-        // 7. satisfies-ids-exist
-        for (raw_sat, line) in &doc.satisfies {
-            let Some(target) = Target::parse(raw_sat) else {
-                push_finding(
-                    &mut findings,
-                    &ignored,
-                    Finding {
-                        rule: RULE_SATISFIES_EXIST.into(),
-                        severity: Severity::Error,
-                        file: doc.path.clone(),
-                        line: *line,
-                        target: Some(raw_sat.clone()),
-                        local: None,
-                        message: format!("invalid satisfies entry `{raw_sat}` (expected path#id)"),
-                    },
-                );
-                continue;
-            };
-            let Some(ref id) = target.section else {
-                push_finding(
-                    &mut findings,
-                    &ignored,
-                    Finding {
-                        rule: RULE_SATISFIES_EXIST.into(),
-                        severity: Severity::Error,
-                        file: doc.path.clone(),
-                        line: *line,
-                        target: Some(raw_sat.clone()),
-                        local: None,
-                        message: format!(
-                            "satisfies entry `{raw_sat}` must name an assertion `#id`"
-                        ),
-                    },
-                );
-                continue;
-            };
-            let exists = project
-                .get_or_load_doc(&target.path)
-                .is_some_and(|tdoc| tdoc.assertions.iter().any(|a| a.id == *id));
-            if !exists {
-                push_finding(
-                    &mut findings,
-                    &ignored,
-                    Finding {
-                        rule: RULE_SATISFIES_EXIST.into(),
-                        severity: Severity::Error,
-                        file: doc.path.clone(),
-                        line: *line,
-                        target: Some(target.display()),
-                        local: None,
-                        message: format!("satisfies assertion `{}` not found", target.display()),
-                    },
-                );
-            }
-        }
-
-        // 8. DEVIATION register checks
-        if doc
-            .doc_type
-            .as_deref()
-            .is_some_and(|t| t.eq_ignore_ascii_case("DEVIATION"))
-        {
-            if doc.status.is_some() {
-                push_finding(
-                    &mut findings,
-                    &ignored,
-                    Finding {
-                        rule: RULE_NO_REGISTER_STATUS.into(),
-                        severity: Severity::Error,
-                        file: doc.path.clone(),
-                        line: Some(1),
-                        target: None,
-                        local: None,
-                        message: "DEVIATION register must not declare `status`".into(),
-                    },
-                );
-            }
-
-            for row in &doc.deviations {
-                if let Some(ref disp) = row.disposition {
-                    if !VALID_DISPOSITIONS.contains(&disp.as_str()) {
+                Some(resolved) => {
+                    let is_stale = match &link.seen {
+                        Some(s) => s != &resolved.hash,
+                        None => link.tracked,
+                    };
+                    if is_stale {
+                        let msg = match &link.seen {
+                            Some(s) => format!("stale: seen {s}, now {}", resolved.hash),
+                            None => format!("stale: never reviewed, now {}", resolved.hash),
+                        };
+                        let diff_text = if opts.diff {
+                            match vcs::diff_since_seen(
+                                &graph.root,
+                                &resolved.disk_path,
+                                &link.target,
+                                resolved.is_markdown,
+                                link.seen.as_deref(),
+                                &resolved.text,
+                            ) {
+                                DiffOutcome::Diff { unified, .. } => Some(unified),
+                                DiffOutcome::Unavailable(reason) => {
+                                    Some(format!("[diff unavailable: {reason}]"))
+                                }
+                            }
+                        } else {
+                            None
+                        };
                         push_finding(
                             &mut findings,
                             &ignored,
                             Finding {
-                                rule: RULE_DISPOSITION_VALUES.into(),
+                                rule: RULE_STALE_LINK.to_string(),
                                 severity: Severity::Error,
-                                file: doc.path.clone(),
-                                line: Some(row.line),
-                                target: Some(row.reference.clone()),
-                                local: None,
-                                message: format!(
-                                    "invalid disposition `{disp}` (expected accepted, superseded, or reconciled-into-spec)"
-                                ),
-                            },
-                        );
-                    }
-                }
-
-                if let Some(ref_target) = Target::parse(&row.reference) {
-                    let covered = deviation_ref_covered(project, &doc, &ref_target);
-                    if !covered {
-                        push_finding(
-                            &mut findings,
-                            &ignored,
-                            Finding {
-                                rule: RULE_DEPENDS_ON_CITED.into(),
-                                severity: Severity::Error,
-                                file: doc.path.clone(),
-                                line: Some(row.line),
-                                target: Some(ref_target.display()),
-                                local: None,
-                                message: format!(
-                                    "cited deviation Ref `{}` is not covered by `depends`",
-                                    ref_target.display()
-                                ),
+                                file: node.path.clone(),
+                                line: Some(link.line),
+                                source: source_addr,
+                                target: Some(target_disp),
+                                message: msg,
+                                diff: diff_text,
                             },
                         );
                     }
@@ -490,187 +205,151 @@ pub fn run_checks(project: &mut Project, opts: &CheckOptions) -> Result<Vec<Find
             }
         }
 
-        // 9. must-coverage
-        if let Some(ref cov) = coverage {
-            if !opts.no_coverage {
-                for a in &doc.assertions {
-                    if a.severity == "MUST" && cov.links_for(&doc.path, &a.id).is_empty() {
-                        push_finding(
-                            &mut findings,
-                            &ignored,
-                            Finding {
-                                rule: RULE_MUST_COVERAGE.into(),
-                                severity: Severity::Error,
-                                file: doc.path.clone(),
-                                line: Some(a.line),
-                                target: Some(format!("{}#{}", doc.path, a.id)),
-                                local: None,
-                                message: format!(
-                                    "MUST assertion `{}#{}` has no linked test",
-                                    doc.path, a.id
-                                ),
-                            },
-                        );
+        // 4. Profile checks (apply to Markdown doc nodes only).
+        if node.kind == NodeKind::Doc {
+            let file_stem = node
+                .disk_path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("");
+            let stem_without_eph = file_stem.strip_prefix("EPH-").unwrap_or(file_stem);
+
+            for (field_name, def) in &fields_cfg {
+                let val_str = node.meta.get(field_name).and_then(json_scalar_to_string);
+
+                match val_str {
+                    None => {
+                        if def.required {
+                            push_finding(
+                                &mut findings,
+                                &ignored,
+                                Finding {
+                                    rule: RULE_MISSING_FIELD.to_string(),
+                                    severity: Severity::Error,
+                                    file: node.path.clone(),
+                                    line: Some(1),
+                                    source: None,
+                                    target: None,
+                                    message: format!("missing required field `{field_name}`"),
+                                    diff: None,
+                                },
+                            );
+                        }
                     }
-                }
-            }
-        }
+                    Some(v) => {
+                        if let Some(allowed) = &def.values
+                            && !allowed.iter().any(|a| a == &v)
+                        {
+                            push_finding(
+                                &mut findings,
+                                &ignored,
+                                Finding {
+                                    rule: RULE_INVALID_FIELD.to_string(),
+                                    severity: Severity::Error,
+                                    file: node.path.clone(),
+                                    line: Some(1),
+                                    source: None,
+                                    target: None,
+                                    message: format!(
+                                        "invalid `{field_name}` value `{v}` (allowed: {})",
+                                        allowed.join(", ")
+                                    ),
+                                    diff: None,
+                                },
+                            );
+                        }
 
-        // 10. size-budget (warning)
-        if let Some(budget) = doc.size_budget() {
-            if doc.tokens > budget {
-                push_finding(
-                    &mut findings,
-                    &ignored,
-                    Finding {
-                        rule: RULE_SIZE_BUDGET.into(),
-                        severity: Severity::Warning,
-                        file: doc.path.clone(),
-                        line: None,
-                        target: None,
-                        local: None,
-                        message: format!(
-                            "body is ~{} tokens, exceeding {} budget of {}",
-                            doc.tokens,
-                            doc.scope.as_deref().unwrap_or("?"),
-                            budget
-                        ),
-                    },
-                );
-            }
-        }
-    }
+                        if def.prefix && !def.prefix_exempt.iter().any(|e| e == &v) {
+                            let expected_prefix = format!("{v}-");
+                            if !stem_without_eph.starts_with(&expected_prefix) {
+                                push_finding(
+                                    &mut findings,
+                                    &ignored,
+                                    Finding {
+                                        rule: RULE_FILENAME_PREFIX.to_string(),
+                                        severity: Severity::Error,
+                                        file: node.path.clone(),
+                                        line: Some(1),
+                                        source: None,
+                                        target: None,
+                                        message: format!(
+                                            "filename `{file_stem}` must start with `{expected_prefix}` for `{field_name}: {v}`"
+                                        ),
+                                        diff: None,
+                                    },
+                                );
+                            }
+                        }
 
-    // 11. Dangling `spec: path#id` comments in scanned test/code files
-    if let Some(ref cov) = coverage {
-        if !opts.no_coverage {
-            for cref in &cov.comment_refs {
-                let target = Target {
-                    path: cref.spec_path.clone(),
-                    section: Some(cref.id.clone()),
-                };
-                if project.resolve_target_text(&target).is_none() {
-                    push_finding(
-                        &mut findings,
-                        &ignored,
-                        Finding {
-                            rule: RULE_DANGLING_REF.into(),
-                            severity: Severity::Error,
-                            file: cref.file.clone(),
-                            line: Some(cref.line),
-                            target: Some(target.display()),
-                            local: None,
-                            message: format!(
-                                "dangling `spec:` link `{}` (missing file, anchor, or assertion)",
-                                target.display()
-                            ),
-                        },
-                    );
-                }
-            }
-        }
-    }
-
-    // Filter findings to requested files if any were passed on the CLI.
-    if !filter_set.is_empty() {
-        findings.retain(|f| filter_set.contains(&f.file));
-    }
-
-    Ok(findings)
-}
-
-fn check_duplicate_ids(doc: &SpecDoc, ignored: &HashSet<String>, findings: &mut Vec<Finding>) {
-    for (id, body_lines) in hash::duplicate_ids(&doc.body) {
-        let dup_line = doc.body_start_line + body_lines[1];
-        push_finding(
-            findings,
-            ignored,
-            Finding {
-                rule: RULE_ANCHOR_NAMESPACE.into(),
-                severity: Severity::Error,
-                file: doc.path.clone(),
-                line: Some(dup_line),
-                target: Some(format!("{}#{id}", doc.path)),
-                local: None,
-                message: format!(
-                    "duplicate anchor or assertion ID `{id}` (also on line {})",
-                    doc.body_start_line + body_lines[0]
-                ),
-            },
-        );
-    }
-}
-
-fn deviation_ref_covered(project: &mut Project, doc: &SpecDoc, ref_target: &Target) -> bool {
-    for dep in &doc.depends {
-        if dep.path != ref_target.path {
-            continue;
-        }
-        // Whole-file dependency covers every Ref in that file.
-        let Some(ref dep_sec) = dep.section else {
-            return true;
-        };
-        match &ref_target.section {
-            None => {}
-            Some(ref_id) => {
-                if dep_sec == ref_id {
-                    return true;
-                }
-                if let Some(tdoc) = project.get_or_load_doc(&ref_target.path) {
-                    if hash::id_within_section(&tdoc.body, ref_id, dep_sec) {
-                        return true;
+                        if let Some(&budget) = def.budgets.get(&v)
+                            && node.tokens > budget
+                        {
+                            push_finding(
+                                &mut findings,
+                                &ignored,
+                                Finding {
+                                    rule: RULE_SIZE_BUDGET.to_string(),
+                                    severity: Severity::Warning,
+                                    file: node.path.clone(),
+                                    line: None,
+                                    source: None,
+                                    target: None,
+                                    message: format!(
+                                        "body size {}t exceeds `{field_name}: {v}` budget of {budget}t",
+                                        node.tokens
+                                    ),
+                                    diff: None,
+                                },
+                            );
+                        }
                     }
                 }
             }
         }
     }
-    false
+
+    findings
 }
 
-/// Check whether `scope` agrees with the filename stem (`L0-foo`, `PLAN-L1-bar`, `EPH-PLAN-L2-baz`).
-/// `root` files (like `docs/index.md` or `README.md`) and test sentinels (`SPEC.md`) are exempt.
-fn scope_matches_filename(scope: &str, stem: &str, spec_path: &str, root_path: &str) -> bool {
-    if scope == "root" || spec_path == root_path {
-        return true;
+fn push_finding(findings: &mut Vec<Finding>, ignored: &HashSet<String>, f: Finding) {
+    if !ignored.contains(&f.rule) {
+        findings.push(f);
     }
-    if stem == "SPEC" {
-        return true;
+}
+
+fn json_scalar_to_string(v: &JsonValue) -> Option<String> {
+    match v {
+        JsonValue::String(s) => {
+            let t = s.trim();
+            if t.is_empty() {
+                None
+            } else {
+                Some(t.to_string())
+            }
+        }
+        JsonValue::Number(n) => Some(n.to_string()),
+        JsonValue::Bool(b) => Some(b.to_string()),
+        _ => None,
     }
-    if !matches!(scope, "L0" | "L1" | "L2" | "L3") {
+}
+
+pub fn matches_any_path(node_path: &str, filters: &[String]) -> bool {
+    filters.iter().any(|f| {
+        f == "."
+            || node_path == f
+            || node_path
+                .strip_prefix(f.as_str())
+                .is_some_and(|rest| rest.starts_with('/'))
+    })
+}
+
+/// Helper to check whether a link targets a given `Target` (file-level matches any section in it).
+pub fn link_matches_target(link_target: &Target, query: &Target) -> bool {
+    if link_target.path != query.path {
         return false;
     }
-    // Segments separated by `-` before the lowercase name portion: e.g. `EPH-PLAN-L1-auth`.
-    // Accept `<scope>-...` or `...-<scope>-...` where preceding segments are uppercase prefixes.
-    let parts: Vec<&str> = stem.split('-').collect();
-    for (idx, part) in parts.iter().enumerate() {
-        if matches!(*part, "L0" | "L1" | "L2" | "L3") {
-            return *part == scope && idx + 1 < parts.len();
-        }
-        // Only uppercase type/lifecycle prefixes may appear before scope.
-        if !part
-            .chars()
-            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
-        {
-            return false;
-        }
-    }
-    false
-}
-
-fn is_ignored(rule: &str, ignored: &HashSet<String>) -> bool {
-    if ignored.contains(rule) {
-        return true;
-    }
-    if let Some((_, bare_id)) = rule.split_once('#') {
-        if ignored.contains(bare_id) {
-            return true;
-        }
-    }
-    false
-}
-
-fn push_finding(findings: &mut Vec<Finding>, ignored: &HashSet<String>, finding: Finding) {
-    if !is_ignored(&finding.rule, ignored) {
-        findings.push(finding);
+    match &query.section {
+        None => true,
+        Some(qsec) => link_target.section.as_deref() == Some(qsec.as_str()),
     }
 }

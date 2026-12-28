@@ -1,8 +1,8 @@
 [package]
 name = "special-cli"
-version = "0.2.0"
-edition = "2021"
-description = "CLI for the SPECial specification standard"
+version = "0.3.0"
+edition = "2024"
+description = "CLI for the SPECial 0.3 link graph and query engine"
 license = "MIT"
 
 [[bin]]

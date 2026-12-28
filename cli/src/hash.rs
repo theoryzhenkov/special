@@ -5,108 +5,180 @@ use std::sync::LazyLock;
 
 static FENCE_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^ {0,3}(`{3,}|~{3,})(.*)$").expect("valid fence regex"));
+
 static HEADING_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^ {0,3}(#{1,6})(?:[ \t].*?)?(?:\{\s*#([A-Za-z0-9_-]+)\s*\})?[ \t]*$")
         .expect("valid heading regex")
 });
-static ROW_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^\|\s*([A-Za-z0-9_-]+)\s*\|\s*(MUST|SHOULD|MAY)\s*\|(.*)")
-        .expect("valid assertion row regex")
+
+static REGION_START_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"^[ \t]*(?://+|#+|--|/\*+|<!--|;|%)[ \t]*@special:start[ \t]+([A-Za-z0-9_-]+)[ \t]*(?:\*/|-->)?[ \t]*$",
+    )
+    .expect("valid region start regex")
 });
 
-/// Split result of a Markdown document.
+static REGION_END_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"^[ \t]*(?://+|#+|--|/\*+|<!--|;|%)[ \t]*@special:end(?:[ \t]+([A-Za-z0-9_-]+))?[ \t]*(?:\*/|-->)?[ \t]*$",
+    )
+    .expect("valid region end regex")
+});
+
+/// Matches an inline `@special: <target>[@[<hash>]]` directive inside any recognized comment.
+/// Captures:
+/// - 1: comment opener + `@special:` + whitespace + target (everything before optional `@seen`)
+/// - 2: target string (no `@`)
+/// - 3: `@` + optional hash (present iff tracked)
+/// - 4: optional 12-hex (or any hex) hash after `@`
+pub static INLINE_LINK_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"((?://+|#+|--|/\*+|<!--|;|%)[ \t]*@special:[ \t]+([^\s@*]+?))(@([0-9a-fA-F]*))?(?:[ \t]|$|\*/|-->)",
+    )
+    .expect("valid inline link regex")
+});
+
+/// Strips `@seen` (`@` or `@<12-hex>`) from `@special:` directives without consuming trailing text.
+static INLINE_LINK_SEEN_STRIP_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"((?://+|#+|--|/\*+|<!--|;|%)[ \t]*@special:[ \t]+[^\s@*]+?)@(?:[0-9a-f]{12})?([ \t]|$|\*/|-->)",
+    )
+    .expect("valid inline link seen strip regex")
+});
+
 #[derive(Debug, Clone)]
-pub struct SplitDoc {
+pub struct FrontmatterSplit {
     pub has_frontmatter: bool,
     pub frontmatter: String,
     pub body: String,
-    /// 1-based line number in the original file where `body` starts.
+    /// 1-based line number where `body` starts in the original file.
     pub body_start_line: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum IdKind {
-    Heading { level: usize },
-    Assertion { severity: String, text: String },
+pub enum AnchorKind {
+    Heading,
+    Region,
+}
+
+impl AnchorKind {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            AnchorKind::Heading => "heading",
+            AnchorKind::Region => "region",
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
-pub struct IdOccurrence {
+pub struct ExtractedSection {
     pub id: String,
-    /// 0-based line index within `body`.
-    pub body_line: usize,
-    pub kind: IdKind,
+    pub kind: AnchorKind,
+    /// 1-based line number in the original file.
+    pub line: usize,
+    pub text: String,
+    pub hash: String,
+    pub tokens: usize,
 }
 
-/// Convert CRLF and bare CR line endings to LF.
+#[derive(Debug, Clone)]
+pub struct InlineLinkMatch {
+    /// 1-based line number in the original file.
+    pub line: usize,
+    /// Raw target before normalization (no `@seen`).
+    pub raw_target: String,
+    /// True if `@` or `@<hash>` was present.
+    pub tracked: bool,
+    /// Explicit lowercase hash if present (non-empty after `@`).
+    pub seen: Option<String>,
+    /// Enclosing `@special:start <id>` region, if any.
+    pub enclosing_region: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct SyntaxIssue {
+    pub line: usize,
+    pub message: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct ScanResult {
+    pub sections: Vec<ExtractedSection>,
+    pub duplicate_ids: Vec<(String, usize)>,
+    pub inline_links: Vec<InlineLinkMatch>,
+    pub syntax_issues: Vec<SyntaxIssue>,
+}
+
+/// Convert CRLF and CR line endings to LF.
 pub fn lf(text: &str) -> String {
     text.replace("\r\n", "\n").replace('\r', "\n")
 }
 
-/// Split YAML frontmatter delimited by `---` on line 1 and the next exact `---` line.
-/// Matches `docs/files/L3-files-hashing#reference-implementation`.
-pub fn split_frontmatter(raw: &str) -> SplitDoc {
-    let text = lf(raw);
-    if let Some(rest) = text.strip_prefix("---\n") {
-        // Case 1: empty frontmatter immediately followed by closing `---\n` or `---` at EOF.
-        if let Some(body) = rest.strip_prefix("---\n") {
-            return SplitDoc {
+/// Split YAML frontmatter from a Markdown document.
+pub fn split_frontmatter(text: &str) -> FrontmatterSplit {
+    let norm = lf(text);
+    if let Some(rest) = norm.strip_prefix("---\n") {
+        if let Some(end) = rest.find("\n---\n") {
+            let fm = rest[..end].to_string();
+            let body = rest[end + 5..].to_string();
+            let fm_lines = if fm.is_empty() {
+                0
+            } else {
+                fm.bytes().filter(|&b| b == b'\n').count() + 1
+            };
+            // line 1 is opening `---`, fm_lines of YAML, 1 line for closing `---`
+            return FrontmatterSplit {
                 has_frontmatter: true,
-                frontmatter: String::new(),
-                body: body.to_string(),
-                body_start_line: 3,
+                frontmatter: fm,
+                body,
+                body_start_line: fm_lines + 3,
             };
         }
         if rest == "---" {
-            return SplitDoc {
+            return FrontmatterSplit {
                 has_frontmatter: true,
                 frontmatter: String::new(),
                 body: String::new(),
                 body_start_line: 3,
             };
         }
-        // Case 2: non-empty frontmatter closed by `\n---\n`.
-        if let Some(end) = text[3..].find("\n---\n") {
-            let abs_end = 3 + end;
-            let fm = &text[4..abs_end];
-            let body = &text[abs_end + 5..];
-            let fm_lines = fm.matches('\n').count() + 1;
-            return SplitDoc {
+        if let Some(stripped) = rest.strip_suffix("\n---") {
+            let fm = stripped.to_string();
+            let fm_lines = fm.bytes().filter(|&b| b == b'\n').count() + 1;
+            return FrontmatterSplit {
                 has_frontmatter: true,
-                frontmatter: fm.to_string(),
-                body: body.to_string(),
-                body_start_line: fm_lines + 3,
-            };
-        }
-        // Case 3: closing `\n---` at EOF with no trailing newline.
-        if text.ends_with("\n---") {
-            let fm = &text[4..text.len() - 4];
-            let fm_lines = fm.matches('\n').count() + 1;
-            return SplitDoc {
-                has_frontmatter: true,
-                frontmatter: fm.to_string(),
+                frontmatter: fm,
                 body: String::new(),
                 body_start_line: fm_lines + 3,
             };
         }
     }
-    SplitDoc {
+    FrontmatterSplit {
         has_frontmatter: false,
         frontmatter: String::new(),
-        body: text,
+        body: norm,
         body_start_line: 1,
     }
 }
 
-/// Normalize text before hashing:
-/// - LF line endings
-/// - Strip trailing ASCII space and tab from every line (preserve NBSP etc.)
-/// - Collapse blank-line runs to one, drop leading and trailing blank lines
-/// - End with a single LF
+/// Strip `@seen` suffixes from `@special:` link directives so `review` never changes hashes.
+pub fn strip_inline_seen(text: &str) -> String {
+    let norm = lf(text);
+    norm.split('\n')
+        .map(|line| {
+            INLINE_LINK_SEEN_STRIP_RE
+                .replace_all(line, "$1$2")
+                .into_owned()
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Normalize text per `docs/L2-hashing#procedure`.
 pub fn normalize(text: &str) -> String {
-    let lf_text = lf(text);
+    let stripped = strip_inline_seen(text);
     let mut out: Vec<&str> = Vec::new();
-    for line in lf_text.split('\n') {
+    for line in stripped.split('\n') {
         let trimmed = line.trim_end_matches([' ', '\t']);
         if trimmed.is_empty() && (out.is_empty() || out.last().is_some_and(|l| l.is_empty())) {
             continue;
@@ -116,175 +188,225 @@ pub fn normalize(text: &str) -> String {
     while out.last().is_some_and(|l| l.is_empty()) {
         out.pop();
     }
-    let mut joined = out.join("\n");
-    joined.push('\n');
-    joined
+    let mut result = out.join("\n");
+    result.push('\n');
+    result
 }
 
-/// First 12 lowercase hex digits of SHA-256 of normalized UTF-8 text.
+/// First 12 lowercase hex digits of SHA-256 of normalized UTF-8 bytes.
 pub fn content_hash(text: &str) -> String {
-    let normalized = normalize(text);
-    let digest = Sha256::digest(normalized.as_bytes());
+    let norm = normalize(text);
+    let digest = Sha256::digest(norm.as_bytes());
     let mut hex = String::with_capacity(12);
-    for byte in &digest[..6] {
+    for b in &digest[..6] {
         use std::fmt::Write;
-        let _ = write!(&mut hex, "{byte:02x}");
+        let _ = write!(&mut hex, "{b:02x}");
     }
     hex
 }
 
-/// Approximate token size: UTF-8 byte count divided by 4, rounded up.
-pub fn token_size(text: &str) -> usize {
+/// Approximate token size: `ceil(utf8_bytes / 4)`.
+pub fn approx_tokens(text: &str) -> usize {
     text.len().div_ceil(4)
 }
 
-/// Check if a line closes the active CommonMark fence.
-fn closes_fence(line: &str, open_fence: &str) -> bool {
-    if let Some(caps) = FENCE_RE.captures(line) {
-        let mark = caps.get(1).map_or("", |m| m.as_str());
-        let trailing = caps.get(2).map_or("", |m| m.as_str());
-        mark.as_bytes()[0] == open_fence.as_bytes()[0]
-            && mark.len() >= open_fence.len()
-            && trailing.trim().is_empty()
-    } else {
-        false
-    }
-}
+/// Scan a file body (or whole code file) for headings (Markdown only), `@special:start`/`end`
+/// regions, `@special:` inline links, duplicate IDs, and unclosed/mismatched region markers.
+pub fn scan_text(text: &str, is_markdown: bool, start_line: usize) -> ScanResult {
+    let norm = lf(text);
+    let lines: Vec<&str> = norm.split('\n').collect();
 
-/// Scan all explicit `{#id}` heading anchors and assertion rows in `body`, ignoring fenced code.
-pub fn scan_ids(body: &str) -> Vec<IdOccurrence> {
-    let lf_body = lf(body);
-    let lines: Vec<&str> = lf_body.split('\n').collect();
-    let mut fence: Option<String> = None;
-    let mut occurrences = Vec::new();
+    let mut fence: Option<(char, usize)> = None;
+    let mut stack: Vec<(String, usize)> = Vec::new(); // (id, 0-based line index)
+    let mut raw_entries: Vec<(String, AnchorKind, usize, usize, usize)> = Vec::new();
+    // tuple: (id, kind, 0-based start line, 0-based end_or_level, 1-based display line)
+    let mut inline_links = Vec::new();
+    let mut syntax_issues = Vec::new();
 
-    for (i, line) in lines.iter().enumerate() {
-        if let Some(ref open) = fence {
-            if closes_fence(line, open) {
-                fence = None;
+    for (i, &line) in lines.iter().enumerate() {
+        let line_no = start_line + i;
+
+        if is_markdown {
+            if let Some((fch, flen)) = fence {
+                if let Some(caps) = FENCE_RE.captures(line) {
+                    let marker = &caps[1];
+                    let rest = caps[2].trim();
+                    if marker.starts_with(fch) && marker.len() >= flen && rest.is_empty() {
+                        fence = None;
+                    }
+                }
+                continue;
+            }
+            if let Some(caps) = FENCE_RE.captures(line) {
+                let marker = &caps[1];
+                if let Some(ch) = marker.chars().next() {
+                    fence = Some((ch, marker.len()));
+                }
+                continue;
+            }
+            if let Some(caps) = HEADING_RE.captures(line)
+                && let Some(id_m) = caps.get(2)
+            {
+                let level = caps[1].len();
+                raw_entries.push((
+                    id_m.as_str().to_string(),
+                    AnchorKind::Heading,
+                    i,
+                    level,
+                    line_no,
+                ));
+            }
+        }
+
+        if let Some(caps) = REGION_START_RE.captures(line) {
+            stack.push((caps[1].to_string(), i));
+            continue;
+        }
+
+        if let Some(caps) = REGION_END_RE.captures(line) {
+            let end_id = caps.get(1).map(|m| m.as_str());
+            match stack.pop() {
+                None => {
+                    syntax_issues.push(SyntaxIssue {
+                        line: line_no,
+                        message: match end_id {
+                            Some(id) => format!("unmatched @special:end {id} with no open region"),
+                            None => "unmatched @special:end with no open region".to_string(),
+                        },
+                    });
+                }
+                Some((open_id, start_idx)) => {
+                    if let Some(given) = end_id
+                        && given != open_id
+                    {
+                        syntax_issues.push(SyntaxIssue {
+                            line: line_no,
+                            message: format!(
+                                "mismatched @special:end {given} (expected {open_id})"
+                            ),
+                        });
+                    } else {
+                        raw_entries.push((
+                            open_id,
+                            AnchorKind::Region,
+                            start_idx + 1,
+                            i,
+                            start_line + start_idx,
+                        ));
+                    }
+                }
             }
             continue;
         }
-        if let Some(caps) = FENCE_RE.captures(line) {
-            fence = Some(caps[1].to_string());
-            continue;
-        }
-        if let Some(caps) = HEADING_RE.captures(line) {
-            if let Some(id_match) = caps.get(2) {
-                occurrences.push(IdOccurrence {
-                    id: id_match.as_str().to_string(),
-                    body_line: i,
-                    kind: IdKind::Heading {
-                        level: caps[1].len(),
-                    },
+
+        // Inline `@special:` link directives (code files, or HTML comments in Markdown).
+        if !is_markdown || line.contains("<!--") {
+            for caps in INLINE_LINK_RE.captures_iter(line) {
+                let raw_target = caps[2].to_string();
+                let tracked = caps.get(3).is_some();
+                let seen = caps
+                    .get(4)
+                    .map(|m| m.as_str())
+                    .filter(|s| !s.is_empty())
+                    .map(|s| s.to_lowercase());
+                let enclosing_region = stack.last().map(|(id, _)| id.clone());
+                inline_links.push(InlineLinkMatch {
+                    line: line_no,
+                    raw_target,
+                    tracked,
+                    seen,
+                    enclosing_region,
                 });
             }
         }
-        if let Some(caps) = ROW_RE.captures(line) {
-            let id = caps[1].to_string();
-            let sev = caps[2].to_string();
-            let rest = caps.get(3).map_or("", |m| m.as_str());
-            let stmt = rest
-                .split('|')
-                .next()
-                .map(|s| s.trim().to_string())
-                .unwrap_or_default();
-            occurrences.push(IdOccurrence {
-                id,
-                body_line: i,
-                kind: IdKind::Assertion {
-                    severity: sev,
-                    text: stmt,
-                },
-            });
-        }
     }
-    occurrences
+
+    for (open_id, start_idx) in stack {
+        syntax_issues.push(SyntaxIssue {
+            line: start_line + start_idx,
+            message: format!("unclosed @special:start {open_id}"),
+        });
+    }
+
+    // Count IDs to detect duplicates.
+    let mut id_counts: HashMap<&str, usize> = HashMap::new();
+    for (id, ..) in &raw_entries {
+        *id_counts.entry(id.as_str()).or_insert(0) += 1;
+    }
+
+    let mut duplicate_ids = Vec::new();
+    let mut seen_dups: HashMap<String, usize> = HashMap::new();
+    let mut sections = Vec::new();
+
+    for (id, kind, start, param, line_no) in &raw_entries {
+        let count = id_counts.get(id.as_str()).copied().unwrap_or(0);
+        if count > 1 {
+            let entry = seen_dups.entry(id.clone()).or_insert(0);
+            *entry += 1;
+            if *entry >= 2 {
+                duplicate_ids.push((id.clone(), *line_no));
+            }
+            continue;
+        }
+
+        let extracted = match kind {
+            AnchorKind::Region => lines[*start..*param].join("\n"),
+            AnchorKind::Heading => extract_heading_slice(&lines, *start, *param),
+        };
+        let hash = content_hash(&extracted);
+        let tokens = approx_tokens(&extracted);
+        sections.push(ExtractedSection {
+            id: id.clone(),
+            kind: kind.clone(),
+            line: *line_no,
+            text: extracted,
+            hash,
+            tokens,
+        });
+    }
+
+    ScanResult {
+        sections,
+        duplicate_ids,
+        inline_links,
+        syntax_issues,
+    }
 }
 
-/// Return duplicate IDs in `body` with their 0-based body line indices.
-pub fn duplicate_ids(body: &str) -> Vec<(String, Vec<usize>)> {
-    let mut seen: HashMap<String, Vec<usize>> = HashMap::new();
-    for occ in scan_ids(body) {
-        seen.entry(occ.id).or_default().push(occ.body_line);
+fn extract_heading_slice(lines: &[&str], start: usize, level: usize) -> String {
+    let mut fence: Option<(char, usize)> = None;
+    for (i, &line) in lines.iter().enumerate().skip(start + 1) {
+        if let Some((fch, flen)) = fence {
+            if let Some(caps) = FENCE_RE.captures(line) {
+                let marker = &caps[1];
+                let rest = caps[2].trim();
+                if marker.starts_with(fch) && marker.len() >= flen && rest.is_empty() {
+                    fence = None;
+                }
+            }
+            continue;
+        }
+        if let Some(caps) = FENCE_RE.captures(line) {
+            let marker = &caps[1];
+            if let Some(ch) = marker.chars().next() {
+                fence = Some((ch, marker.len()));
+            }
+            continue;
+        }
+        if let Some(caps) = HEADING_RE.captures(line)
+            && caps[1].len() <= level
+        {
+            return lines[start..i].join("\n");
+        }
     }
-    let mut dups: Vec<(String, Vec<usize>)> = seen
+    lines[start..].join("\n")
+}
+
+/// Extract a single target section/region by ID, returning `None` if missing or duplicated.
+pub fn extract(text: &str, ident: &str, is_markdown: bool) -> Option<String> {
+    let scan = scan_text(text, is_markdown, 1);
+    scan.sections
         .into_iter()
-        .filter(|(_, lines)| lines.len() > 1)
-        .collect();
-    dups.sort_by(|a, b| a.1[0].cmp(&b.1[0]).then_with(|| a.0.cmp(&b.0)));
-    dups
-}
-
-/// Extract text of the section anchored `{#ident}` or the assertion row with ID `ident`.
-/// Returns `None` if `ident` matches 0 or more than 1 heading/row.
-pub fn extract(body: &str, ident: &str) -> Option<String> {
-    let lf_body = lf(body);
-    let lines: Vec<&str> = lf_body.split('\n').collect();
-    let mut fence: Option<String> = None;
-    let mut hits: Vec<(usize, Option<usize>)> = Vec::new();
-
-    for (i, line) in lines.iter().enumerate() {
-        if let Some(ref open) = fence {
-            if closes_fence(line, open) {
-                fence = None;
-            }
-            continue;
-        }
-        if let Some(caps) = FENCE_RE.captures(line) {
-            fence = Some(caps[1].to_string());
-            continue;
-        }
-        if let Some(caps) = HEADING_RE.captures(line) {
-            if caps.get(2).is_some_and(|m| m.as_str() == ident) {
-                hits.push((i, Some(caps[1].len())));
-            }
-        }
-        if let Some(caps) = ROW_RE.captures(line) {
-            if &caps[1] == ident {
-                hits.push((i, None));
-            }
-        }
-    }
-
-    if hits.len() != 1 {
-        return None;
-    }
-
-    let (start, level) = hits[0];
-    let Some(level) = level else {
-        return Some(lines[start].to_string());
-    };
-
-    fence = None;
-    for i in (start + 1)..lines.len() {
-        let line = lines[i];
-        if let Some(ref open) = fence {
-            if closes_fence(line, open) {
-                fence = None;
-            }
-            continue;
-        }
-        if let Some(caps) = FENCE_RE.captures(line) {
-            fence = Some(caps[1].to_string());
-            continue;
-        }
-        if let Some(caps) = HEADING_RE.captures(line) {
-            if caps[1].len() <= level {
-                return Some(lines[start..i].join("\n"));
-            }
-        }
-    }
-    Some(lines[start..].join("\n"))
-}
-
-/// Return whether `ident` (heading or assertion) sits inside the section anchored `{#section_id}`.
-pub fn id_within_section(body: &str, ident: &str, section_id: &str) -> bool {
-    if ident == section_id {
-        return true;
-    }
-    let Some(section_text) = extract(body, section_id) else {
-        return false;
-    };
-    extract(&section_text, ident).is_some()
+        .find(|s| s.id == ident)
+        .map(|s| s.text)
 }

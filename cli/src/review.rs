@@ -1,30 +1,36 @@
-use crate::config::normalize_spec_path;
+use crate::config::normalize_path;
 use crate::error::CliError;
-use crate::model::Target;
-use crate::project::Project;
+use crate::graph::Graph;
+use crate::hash::INLINE_LINK_RE;
+use crate::model::{NodeKind, Target};
 use regex::Regex;
 use serde::Serialize;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 use tempfile::NamedTempFile;
 
 static SHORTHAND_LINE_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r##"^(\s*-\s+)(['"]?)([^'"#@\s]+(?:#[^'"@\s]+)?)(?:@([0-9a-fA-F]+))?(['"]?)(\s*(?:#.*)?)$"##)
-        .expect("valid shorthand line regex")
+    Regex::new(
+        r##"^(\s*-\s+)(['"]?)([^'"#@\s]+(?:#[^'"@\s]+)?)(?:@([0-9a-fA-F]*))?(['"]?)(\s*(?:#.*)?)$"##,
+    )
+    .expect("valid shorthand line regex")
 });
+
 static KEY_VAL_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r##"^(\s*(?:-\s+)?)([A-Za-z_][A-Za-z0-9_-]*):(\s*)(['"]?)([^'"#\r\n]*?)(['"]?)(\s*(?:#.*)?)$"##)
-        .expect("valid key-value regex")
+    Regex::new(
+        r##"^(\s*(?:-\s+)?)([A-Za-z_][A-Za-z0-9_-]*):(\s*)(['"]?)([^'"#\r\n]*?)(['"]?)(\s*(?:#.*)?)$"##,
+    )
+    .expect("valid key-value regex")
 });
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ReviewChange {
     pub file: String,
+    pub line: usize,
     pub target: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub old_seen: Option<String>,
     pub new_seen: String,
 }
@@ -37,26 +43,34 @@ struct PlannedWrite {
 }
 
 /// Plan and atomically apply `review` edits across `file_paths`.
-/// Per `docs/L1-tooling#review-atomic`: if any entry that would be updated points to a missing
-/// target, zero files are written and `CliError::MissingTarget` (exit 1) is returned.
+/// Writes nothing if any link that would be updated points to a missing/ambiguous target.
 pub fn run_review(
-    project: &mut Project,
+    graph: &mut Graph,
     file_paths: &[String],
     only_targets: &[Target],
 ) -> Result<Vec<ReviewChange>, CliError> {
     let only_set: HashSet<Target> = only_targets.iter().cloned().collect();
     let mut plans: Vec<PlannedWrite> = Vec::new();
+    let mut seen_files: HashSet<PathBuf> = HashSet::new();
 
-    for spec_path in file_paths {
-        let norm = normalize_spec_path(spec_path);
-        let disk_path = project.file_path_for(&norm);
-        if !disk_path.is_file() {
-            return Err(CliError::MissingTarget(format!("file not found: {norm}")));
+    for raw_path in file_paths {
+        let norm = normalize_path(raw_path);
+        let disk_path = graph
+            .disk_path_for(&norm)
+            .ok_or_else(|| CliError::MissingTarget(format!("file not found: {norm}")))?;
+        if !seen_files.insert(disk_path.clone()) {
+            continue;
         }
+        let is_doc = graph
+            .nodes
+            .get(&norm)
+            .map(|n| n.kind == NodeKind::Doc)
+            .unwrap_or_else(|| disk_path.extension().and_then(|e| e.to_str()) == Some("md"));
+
         let raw = fs::read_to_string(&disk_path)
             .map_err(|e| CliError::Io(format!("failed to read {}: {e}", disk_path.display())))?;
 
-        let (new_content, changes) = plan_file_edit(project, &norm, &raw, &only_set)?;
+        let (new_content, changes) = plan_file_edit(graph, &norm, is_doc, &raw, &only_set)?;
         if !changes.is_empty() {
             plans.push(PlannedWrite {
                 disk_path,
@@ -72,25 +86,34 @@ pub fn run_review(
         atomic_write(&plan.disk_path, &plan.new_content)?;
         all_changes.extend(plan.changes);
     }
-
     Ok(all_changes)
 }
 
-fn atomic_write(path: &PathBuf, content: &str) -> Result<(), CliError> {
-    let parent = path
+fn atomic_write(path: &Path, content: &str) -> Result<(), CliError> {
+    let target = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let parent = target
         .parent()
-        .ok_or_else(|| CliError::Io(format!("no parent directory for {}", path.display())))?;
+        .ok_or_else(|| CliError::Io(format!("no parent directory for {}", target.display())))?;
+    let perms = fs::metadata(&target).ok().map(|m| m.permissions());
     let mut tmp = NamedTempFile::new_in(parent).map_err(|e| {
         CliError::Io(format!(
             "failed to create temp file near {}: {e}",
-            path.display()
+            target.display()
         ))
     })?;
     tmp.write_all(content.as_bytes())
         .and_then(|_| tmp.flush())
         .map_err(|e| CliError::Io(format!("failed to write temp file: {e}")))?;
-    tmp.persist(path)
-        .map_err(|e| CliError::Io(format!("failed to replace {}: {}", path.display(), e.error)))?;
+    if let Some(p) = perms {
+        let _ = fs::set_permissions(tmp.path(), p);
+    }
+    tmp.persist(&target).map_err(|e| {
+        CliError::Io(format!(
+            "failed to replace {}: {}",
+            target.display(),
+            e.error
+        ))
+    })?;
     Ok(())
 }
 
@@ -107,12 +130,11 @@ fn split_lines_preserving_eol(raw: &str) -> Vec<(String, String)> {
                 i += 2;
                 start = i;
                 continue;
-            } else {
-                out.push((raw[start..i].to_string(), "\r".to_string()));
-                i += 1;
-                start = i;
-                continue;
             }
+            out.push((raw[start..i].to_string(), "\r".to_string()));
+            i += 1;
+            start = i;
+            continue;
         } else if bytes[i] == b'\n' {
             out.push((raw[start..i].to_string(), "\n".to_string()));
             i += 1;
@@ -128,235 +150,61 @@ fn split_lines_preserving_eol(raw: &str) -> Vec<(String, String)> {
 }
 
 fn plan_file_edit(
-    project: &mut Project,
-    spec_path: &str,
+    graph: &mut Graph,
+    node_path: &str,
+    is_doc: bool,
     raw: &str,
     only_set: &HashSet<Target>,
 ) -> Result<(String, Vec<ReviewChange>), CliError> {
     let mut lines = split_lines_preserving_eol(raw);
-    if lines.is_empty() || lines[0].0 != "---" {
-        return Ok((raw.to_string(), Vec::new()));
-    }
-
-    // Find closing `---` line of frontmatter.
-    let Some(fm_end) =
-        lines.iter().enumerate().skip(1).find_map(
-            |(idx, (l, _))| {
-                if l == "---" {
-                    Some(idx)
-                } else {
-                    None
-                }
-            },
-        )
-    else {
-        return Ok((raw.to_string(), Vec::new()));
-    };
-
-    // Detect default line ending in frontmatter for inserted `seen:` lines.
-    let default_eol = lines
-        .first()
-        .map(|(_, eol)| if eol.is_empty() { "\n" } else { eol.as_str() })
-        .unwrap_or("\n")
-        .to_string();
-
-    // Locate `depends:` key at column 0 inside frontmatter (lines 1..fm_end).
-    let Some(dep_start) = (1..fm_end).find(|&i| {
-        let l = &lines[i].0;
-        l.starts_with("depends:")
-            && (l.len() == "depends:".len()
-                || l["depends:".len()..].trim().is_empty()
-                || l["depends:".len()..].trim_start().starts_with('#'))
-    }) else {
-        return Ok((raw.to_string(), Vec::new()));
-    };
-
-    // Find end of `depends:` block (exclusive).
-    let mut dep_end = fm_end;
-    for (i, (l, _)) in lines.iter().enumerate().take(fm_end).skip(dep_start + 1) {
-        let trimmed = l.trim_start();
-        let indent = l.len() - trimmed.len();
-        if trimmed.is_empty() || trimmed.starts_with('#') {
-            continue;
-        }
-        if indent == 0 && !trimmed.starts_with('-') {
-            dep_end = i;
-            break;
-        }
-    }
-
-    // Group lines in (dep_start + 1)..dep_end into sequence items.
-    let mut item_ranges: Vec<(usize, usize)> = Vec::new();
-    let mut item_indent: Option<usize> = None;
-    let mut current_start: Option<usize> = None;
-
-    for (i, (l, _)) in lines.iter().enumerate().take(dep_end).skip(dep_start + 1) {
-        let trimmed = l.trim_start();
-        let indent = l.len() - trimmed.len();
-        if trimmed.is_empty() || trimmed.starts_with('#') {
-            continue;
-        }
-        if trimmed.starts_with("- ") || trimmed == "-" {
-            match item_indent {
-                None => {
-                    item_indent = Some(indent);
-                    current_start = Some(i);
-                }
-                Some(exp) if indent == exp => {
-                    if let Some(prev) = current_start {
-                        item_ranges.push((prev, i));
-                    }
-                    current_start = Some(i);
-                }
-                _ => {}
-            }
-        }
-    }
-    if let Some(prev) = current_start {
-        item_ranges.push((prev, dep_end));
-    }
-
-    // Track insertions (after_line_index, inserted_line) so we apply them bottom-up cleanly.
+    let mut changes = Vec::new();
     let mut insertions: Vec<(usize, (String, String))> = Vec::new();
-    let mut changes: Vec<ReviewChange> = Vec::new();
+    let mut body_start_idx = 0usize;
 
-    for (start, end) in item_ranges {
-        let first_line = &lines[start].0;
-        let after_dash = first_line
-            .trim_start()
-            .strip_prefix('-')
-            .unwrap_or("")
-            .trim_start();
+    // 1. Markdown frontmatter link fields.
+    if is_doc
+        && !lines.is_empty()
+        && lines[0].0 == "---"
+        && let Some(fm_end) = lines
+            .iter()
+            .enumerate()
+            .skip(1)
+            .find_map(|(idx, (l, _))| if l == "---" { Some(idx) } else { None })
+    {
+        body_start_idx = fm_end + 1;
+        let default_eol = lines[0].1.clone();
+        let link_defs: HashMap<String, bool> = graph
+            .config
+            .links
+            .iter()
+            .map(|(k, v)| (k.clone(), v.seen))
+            .collect();
 
-        // Distinguish full-form mapping item (`- path: ...` or `- key: ...`) vs shorthand string item.
-        let is_mapping_item = KEY_VAL_RE.is_match(first_line)
-            && after_dash.contains(':')
-            && !after_dash.starts_with('\'')
-            && !after_dash.starts_with('"');
-
-        if !is_mapping_item {
-            if let Some(caps) = SHORTHAND_LINE_RE.captures(first_line) {
-                let prefix = &caps[1];
-                let open_q = &caps[2];
-                let raw_target = &caps[3];
-                let old_seen = caps.get(4).map(|m| m.as_str().to_lowercase());
-                let close_q = &caps[5];
-                let trailing = &caps[6];
-
-                let Some(target) = Target::parse(raw_target) else {
-                    continue;
-                };
-                if !matches_only(&target, only_set) {
-                    continue;
-                }
-                let new_hash = project.target_hash(&target).ok_or_else(|| {
-                    CliError::MissingTarget(format!(
-                        "{spec_path}: missing or ambiguous dependency target `{}`",
-                        target.display()
-                    ))
-                })?;
-
-                if old_seen.as_deref() == Some(new_hash.as_str()) {
-                    continue;
-                }
-
-                let updated = format!("{prefix}{open_q}{raw_target}@{new_hash}{close_q}{trailing}");
-                lines[start].0 = updated;
-                changes.push(ReviewChange {
-                    file: spec_path.to_string(),
-                    target: target.display(),
-                    old_seen,
-                    new_seen: new_hash,
-                });
-            }
-        } else {
-            // Full-form mapping entry spanning `start..end`.
-            let mut path_val: Option<String> = None;
-            let mut sec_val: Option<String> = None;
-            let mut seen_line: Option<usize> = None;
-            let mut old_seen: Option<String> = None;
-            let mut last_kv_line = start;
-            let mut field_indent = {
-                let base_indent = first_line.len() - first_line.trim_start().len();
-                " ".repeat(base_indent + 2)
-            };
-
-            for (i, (l, _)) in lines.iter().enumerate().take(end).skip(start) {
-                if let Some(caps) = KEY_VAL_RE.captures(l) {
-                    let key = &caps[2];
-                    let val = caps[5].trim();
-                    last_kv_line = i;
-                    if i > start {
-                        let ind = l.len() - l.trim_start().len();
-                        field_indent = " ".repeat(ind);
-                    }
-                    match key {
-                        "path" => path_val = Some(normalize_spec_path(val)),
-                        "section" => {
-                            if !val.is_empty() {
-                                sec_val = Some(val.to_string());
-                            }
-                        }
-                        "seen" => {
-                            seen_line = Some(i);
-                            if !val.is_empty() {
-                                old_seen = Some(val.to_lowercase());
-                            }
-                        }
-                        _ => {}
-                    }
-                }
-            }
-
-            let Some(tpath) = path_val else {
-                continue;
-            };
-            let target = Target {
-                path: tpath,
-                section: sec_val,
-            };
-            if !matches_only(&target, only_set) {
-                continue;
-            }
-            let new_hash = project.target_hash(&target).ok_or_else(|| {
-                CliError::MissingTarget(format!(
-                    "{spec_path}: missing or ambiguous dependency target `{}`",
-                    target.display()
-                ))
-            })?;
-
-            if old_seen.as_deref() == Some(new_hash.as_str()) {
-                continue;
-            }
-
-            if let Some(s_idx) = seen_line {
-                if let Some(caps) = KEY_VAL_RE.captures(&lines[s_idx].0) {
-                    let updated = format!(
-                        "{}{}:{}{}{}{}{}",
-                        &caps[1], &caps[2], &caps[3], &caps[4], new_hash, &caps[6], &caps[7]
-                    );
-                    lines[s_idx].0 = updated;
-                }
-            } else {
-                insertions.push((
-                    last_kv_line,
-                    (
-                        format!("{field_indent}seen: {new_hash}"),
-                        default_eol.clone(),
-                    ),
-                ));
-            }
-
-            changes.push(ReviewChange {
-                file: spec_path.to_string(),
-                target: target.display(),
-                old_seen,
-                new_seen: new_hash,
-            });
-        }
+        plan_frontmatter_edits(
+            graph,
+            node_path,
+            &mut lines,
+            fm_end,
+            &default_eol,
+            &link_defs,
+            only_set,
+            &mut insertions,
+            &mut changes,
+        )?;
     }
 
-    // Apply insertions from bottom to top so earlier indices remain valid.
+    // 2. Inline `@special:` tracked links (in code files, or HTML comments in Markdown body).
+    plan_inline_edits(
+        graph,
+        node_path,
+        is_doc,
+        &mut lines,
+        body_start_idx,
+        only_set,
+        &mut changes,
+    )?;
+
+    // Apply frontmatter insertions from bottom to top so indices remain valid.
     insertions.sort_by_key(|a| std::cmp::Reverse(a.0));
     for (after_idx, new_line) in insertions {
         lines.insert(after_idx + 1, new_line);
@@ -367,8 +215,321 @@ fn plan_file_edit(
         reconstructed.push_str(&line);
         reconstructed.push_str(&eol);
     }
-
     Ok((reconstructed, changes))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn plan_frontmatter_edits(
+    graph: &mut Graph,
+    node_path: &str,
+    lines: &mut [(String, String)],
+    fm_end: usize,
+    default_eol: &str,
+    link_defs: &HashMap<String, bool>,
+    only_set: &HashSet<Target>,
+    insertions: &mut Vec<(usize, (String, String))>,
+    changes: &mut Vec<ReviewChange>,
+) -> Result<(), CliError> {
+    let mut i = 1;
+    while i < fm_end {
+        let line_text = &lines[i].0;
+        // Look for top-level configured link key.
+        let matched_key = link_defs.iter().find_map(|(k, &seen_default)| {
+            if let Some(rest) = line_text.strip_prefix(k.as_str())
+                && rest.starts_with(':')
+            {
+                Some((k.as_str(), seen_default))
+            } else {
+                None
+            }
+        });
+
+        let Some((_key_name, seen_default)) = matched_key else {
+            i += 1;
+            continue;
+        };
+
+        // Find the range of lines belonging to this YAML sequence.
+        let list_start = i + 1;
+        let mut list_end = list_start;
+        while list_end < fm_end {
+            let l = &lines[list_end].0;
+            if !l.is_empty() && !l.starts_with(' ') && !l.starts_with('\t') && !l.starts_with('#') {
+                break;
+            }
+            list_end += 1;
+        }
+
+        // Partition into individual `- ...` items.
+        let mut items: Vec<(usize, usize)> = Vec::new();
+        let mut cur = list_start;
+        while cur < list_end {
+            let trimmed = lines[cur].0.trim_start();
+            if trimmed.starts_with("- ") || trimmed == "-" {
+                let item_start = cur;
+                cur += 1;
+                while cur < list_end {
+                    let t = lines[cur].0.trim_start();
+                    if t.starts_with("- ") || t == "-" {
+                        break;
+                    }
+                    cur += 1;
+                }
+                items.push((item_start, cur));
+            } else {
+                cur += 1;
+            }
+        }
+
+        for (start, end) in items {
+            let first_line = lines[start].0.clone();
+            let trimmed_after_dash = first_line
+                .trim_start()
+                .strip_prefix('-')
+                .unwrap_or("")
+                .trim_start();
+            let is_mapping = end > start + 1
+                || trimmed_after_dash.starts_with("path:")
+                || trimmed_after_dash.starts_with("section:")
+                || trimmed_after_dash.starts_with("local:")
+                || trimmed_after_dash.starts_with("seen:");
+
+            if !is_mapping {
+                let Some(caps) = SHORTHAND_LINE_RE.captures(&first_line) else {
+                    continue;
+                };
+                let prefix = &caps[1];
+                let open_q = &caps[2];
+                let raw_target = &caps[3];
+                let has_at = first_line.contains('@');
+                let old_seen = caps
+                    .get(4)
+                    .map(|m| m.as_str())
+                    .filter(|s| !s.is_empty())
+                    .map(|s| s.to_lowercase());
+                let close_q = &caps[5];
+                let trailing = &caps[6];
+
+                // Only update if field has `seen = true` OR the entry already uses `@`.
+                if !seen_default && !has_at {
+                    continue;
+                }
+
+                let Ok(target) = Target::parse(raw_target) else {
+                    continue;
+                };
+                if !matches_only(&target, only_set) {
+                    continue;
+                }
+                let resolved = graph.resolve_target(&target).ok_or_else(|| {
+                    CliError::MissingTarget(format!(
+                        "{node_path}: missing or ambiguous link target `{}`",
+                        target.display()
+                    ))
+                })?;
+
+                if old_seen.as_deref() == Some(resolved.hash.as_str()) {
+                    continue;
+                }
+
+                lines[start].0 = format!(
+                    "{prefix}{open_q}{raw_target}@{}{close_q}{trailing}",
+                    resolved.hash
+                );
+                changes.push(ReviewChange {
+                    file: node_path.to_string(),
+                    line: start + 1,
+                    target: target.display(),
+                    old_seen,
+                    new_seen: resolved.hash,
+                });
+            } else {
+                let mut path_val: Option<String> = None;
+                let mut sec_val: Option<String> = None;
+                let mut seen_line: Option<usize> = None;
+                let mut old_seen: Option<String> = None;
+                let mut last_kv_line = start;
+                let mut field_indent = {
+                    let base_indent = first_line.len() - first_line.trim_start().len();
+                    " ".repeat(base_indent + 2)
+                };
+
+                for (idx, (l, _)) in lines.iter().enumerate().take(end).skip(start) {
+                    if let Some(caps) = KEY_VAL_RE.captures(l) {
+                        let key = &caps[2];
+                        let val = caps[5].trim();
+                        last_kv_line = idx;
+                        if idx > start {
+                            let ind = l.len() - l.trim_start().len();
+                            field_indent = " ".repeat(ind);
+                        }
+                        match key {
+                            "path" => path_val = Some(normalize_path(val)),
+                            "section" if !val.is_empty() => sec_val = Some(val.to_string()),
+                            "seen" => {
+                                seen_line = Some(idx);
+                                if !val.is_empty() {
+                                    old_seen = Some(val.to_lowercase());
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+
+                if !seen_default && seen_line.is_none() {
+                    continue;
+                }
+                let Some(tpath) = path_val else {
+                    continue;
+                };
+                let target = Target {
+                    path: tpath,
+                    section: sec_val,
+                };
+                if !matches_only(&target, only_set) {
+                    continue;
+                }
+                let resolved = graph.resolve_target(&target).ok_or_else(|| {
+                    CliError::MissingTarget(format!(
+                        "{node_path}: missing or ambiguous link target `{}`",
+                        target.display()
+                    ))
+                })?;
+
+                if old_seen.as_deref() == Some(resolved.hash.as_str()) {
+                    continue;
+                }
+
+                if let Some(s_idx) = seen_line {
+                    if let Some(caps) = KEY_VAL_RE.captures(&lines[s_idx].0) {
+                        lines[s_idx].0 = format!(
+                            "{}{}:{}{}{}{}{}",
+                            &caps[1],
+                            &caps[2],
+                            &caps[3],
+                            &caps[4],
+                            resolved.hash,
+                            &caps[6],
+                            &caps[7]
+                        );
+                    }
+                } else {
+                    insertions.push((
+                        last_kv_line,
+                        (
+                            format!("{field_indent}seen: {}", resolved.hash),
+                            default_eol.to_string(),
+                        ),
+                    ));
+                }
+
+                changes.push(ReviewChange {
+                    file: node_path.to_string(),
+                    line: seen_line.unwrap_or(start) + 1,
+                    target: target.display(),
+                    old_seen,
+                    new_seen: resolved.hash,
+                });
+            }
+        }
+
+        i = list_end;
+    }
+
+    Ok(())
+}
+
+fn plan_inline_edits(
+    graph: &mut Graph,
+    node_path: &str,
+    is_doc: bool,
+    lines: &mut [(String, String)],
+    start_idx: usize,
+    only_set: &HashSet<Target>,
+    changes: &mut Vec<ReviewChange>,
+) -> Result<(), CliError> {
+    let mut fence: Option<(char, usize)> = None;
+    let fence_re = Regex::new(r"^ {0,3}(`{3,}|~{3,})(.*)$").expect("valid fence regex");
+
+    for (idx, (line, _)) in lines.iter_mut().enumerate().skip(start_idx) {
+        if is_doc {
+            if let Some((fch, flen)) = fence {
+                if let Some(caps) = fence_re.captures(line) {
+                    let marker = &caps[1];
+                    if marker.starts_with(fch) && marker.len() >= flen && caps[2].trim().is_empty()
+                    {
+                        fence = None;
+                    }
+                }
+                continue;
+            }
+            if let Some(caps) = fence_re.captures(line) {
+                let marker = &caps[1];
+                if let Some(ch) = marker.chars().next() {
+                    fence = Some((ch, marker.len()));
+                }
+                continue;
+            }
+            if !line.contains("<!--") {
+                continue;
+            }
+        }
+
+        if !line.contains("@special:") {
+            continue;
+        }
+
+        // Collect all tracked matches on this line and build replacement right-to-left.
+        let mut replacements: Vec<(usize, usize, String, ReviewChange)> = Vec::new();
+        for caps in INLINE_LINK_RE.captures_iter(line) {
+            let Some(at_match) = caps.get(3) else {
+                // Untracked inline link (no `@`) -> never modified by review.
+                continue;
+            };
+            let raw_target = &caps[2];
+            let Ok(target) = Target::parse(raw_target) else {
+                continue;
+            };
+            if !matches_only(&target, only_set) {
+                continue;
+            }
+            let old_seen = caps
+                .get(4)
+                .map(|m| m.as_str())
+                .filter(|s| !s.is_empty())
+                .map(|s| s.to_lowercase());
+            let resolved = graph.resolve_target(&target).ok_or_else(|| {
+                CliError::MissingTarget(format!(
+                    "{node_path}:{}: missing or ambiguous link target `{}`",
+                    idx + 1,
+                    target.display()
+                ))
+            })?;
+            if old_seen.as_deref() == Some(resolved.hash.as_str()) {
+                continue;
+            }
+            replacements.push((
+                at_match.start(),
+                at_match.end(),
+                format!("@{}", resolved.hash),
+                ReviewChange {
+                    file: node_path.to_string(),
+                    line: idx + 1,
+                    target: target.display(),
+                    old_seen,
+                    new_seen: resolved.hash,
+                },
+            ));
+        }
+
+        for (start, end, rep, change) in replacements.into_iter().rev() {
+            line.replace_range(start..end, &rep);
+            changes.push(change);
+        }
+    }
+
+    Ok(())
 }
 
 fn matches_only(target: &Target, only_set: &HashSet<Target>) -> bool {
@@ -378,7 +539,6 @@ fn matches_only(target: &Target, only_set: &HashSet<Target>) -> bool {
     if only_set.contains(target) {
         return true;
     }
-    // File-level `--only docs/foo` also matches `docs/foo#section`.
     only_set.contains(&Target {
         path: target.path.clone(),
         section: None,

@@ -1,894 +1,622 @@
-use crate::check::{self, CheckOptions, Finding, Severity};
-use crate::config::normalize_spec_path;
-use crate::coverage::{CoverageIndex, TestLink};
+use crate::check::{self, CheckOptions, Severity, link_matches_target, matches_any_path};
+use crate::config::normalize_path;
 use crate::error::CliError;
-use crate::hash;
-use crate::model::Target;
-use crate::project::Project;
-use crate::review::{self, ReviewChange};
-use crate::vcs::{self, CodeDrift, DiffOutcome};
+use crate::graph::{Graph, build_globset};
+use crate::model::{NodeKind, SectionInfo, Target};
+use crate::review;
 use serde::Serialize;
+use serde_json::{Map, Value as JsonValue};
 use std::collections::{HashSet, VecDeque};
 
-pub const JSON_SCHEMA: u32 = 1;
+pub const JSON_SCHEMA: u32 = 2;
 
+#[derive(Debug)]
 pub struct CommandOutput {
     pub stdout: String,
     pub exit_code: i32,
 }
 
-fn ok_out(stdout: String) -> CommandOutput {
-    CommandOutput {
-        stdout,
-        exit_code: 0,
-    }
+#[derive(Debug, Default)]
+pub struct LsOptions {
+    pub paths: Vec<String>,
+    pub for_files: Vec<String>,
+    pub inbound: Option<String>,
+    pub outbound: Option<String>,
+    pub stale: bool,
+    pub fields: Vec<String>,
+    pub ephemeral: bool,
+    pub all: bool,
+    pub sections: bool,
+    pub code: bool,
+    pub json: bool,
 }
 
-fn to_json<T: Serialize>(value: &T) -> Result<String, CliError> {
-    serde_json::to_string_pretty(value)
-        .map(|mut s| {
-            s.push('\n');
-            s
-        })
-        .map_err(|e| CliError::Io(format!("JSON serialization failed: {e}")))
+#[derive(Debug, Default)]
+pub struct ReadOptions {
+    pub targets: Vec<String>,
+    pub depth: usize,
+    pub max_tokens: Option<usize>,
+    pub paths_only: bool,
+    pub meta_only: bool,
+    pub json: bool,
 }
 
-// ---------------------------------------------------------------------------
-// ls
-// ---------------------------------------------------------------------------
+#[derive(Debug, Serialize)]
+struct LinkJson {
+    kind: String,
+    target: String,
+    local: Option<String>,
+    seen: Option<String>,
+    stale: bool,
+    line: usize,
+}
 
-#[derive(Serialize)]
-struct LsItem {
+#[derive(Debug, Serialize)]
+struct NodeJson {
     path: String,
-    scope: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    r#type: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    status: Option<String>,
+    kind: NodeKind,
+    ephemeral: bool,
     tokens: usize,
+    hash: String,
     summary: Option<String>,
+    meta: Map<String, JsonValue>,
+    code_globs: Vec<String>,
+    sections: Vec<SectionInfo>,
+    links: Vec<LinkJson>,
 }
 
-#[derive(Serialize)]
-struct LsJson {
-    schema: u32,
-    command: &'static str,
-    files: Vec<LsItem>,
-}
-
-pub fn cmd_ls(
-    project: &Project,
-    dirs: &[String],
-    scope: Option<&str>,
-    doc_type: Option<&str>,
-    code_paths: &[String],
-    json: bool,
-) -> Result<CommandOutput, CliError> {
-    let norm_dirs: Vec<String> = dirs
+pub fn cmd_ls(graph: &mut Graph, opts: &LsOptions) -> Result<CommandOutput, CliError> {
+    let path_filters: Vec<String> = opts.paths.iter().map(|p| normalize_path(p)).collect();
+    let explicit_ephemeral_path = path_filters
         .iter()
-        .map(|d| {
-            let mut s = d.trim().replace('\\', "/");
-            while let Some(st) = s.strip_prefix("./") {
-                s = st.to_string();
-            }
-            while s.ends_with('/') {
-                s.pop();
-            }
-            s
-        })
-        .filter(|d| !d.is_empty() && d != ".")
-        .collect();
+        .any(|p| graph.is_ephemeral_path(p) || graph.is_ephemeral_path(&format!("{p}/x")));
 
-    let mut items = Vec::new();
-    for doc in project.docs.values() {
-        if !norm_dirs.is_empty()
-            && !norm_dirs
-                .iter()
-                .any(|d| doc.path == *d || doc.path.starts_with(&format!("{d}/")))
+    let for_norm: Vec<String> = opts.for_files.iter().map(|f| normalize_path(f)).collect();
+
+    let inbound_target = match &opts.inbound {
+        Some(raw) => Some(Target::parse(raw)?),
+        None => None,
+    };
+
+    let outbound_set: Option<HashSet<String>> = match &opts.outbound {
+        Some(raw) => {
+            let src = Target::parse(raw)?;
+            let node = graph
+                .get_or_load_node(&src.path)
+                .ok_or_else(|| {
+                    CliError::MissingTarget(format!("target not found: {}", src.display()))
+                })?
+                .clone();
+            let mut set = HashSet::new();
+            for link in &node.links {
+                if src.section.is_none() || link.local == src.section {
+                    set.insert(link.target.path.clone());
+                }
+            }
+            Some(set)
+        }
+        None => None,
+    };
+
+    let mut field_filters: Vec<(String, String)> = Vec::new();
+    for raw in &opts.fields {
+        let Some((k, v)) = raw.split_once('=') else {
+            return Err(CliError::Usage(format!(
+                "invalid --field `{raw}` (expected key=value)"
+            )));
+        };
+        field_filters.push((k.trim().to_string(), v.trim().to_string()));
+    }
+
+    let node_paths: Vec<String> = graph.nodes.keys().cloned().collect();
+    let mut matched: Vec<NodeJson> = Vec::new();
+
+    for path in node_paths {
+        let Some(node) = graph.nodes.get(&path).cloned() else {
+            continue;
+        };
+
+        // Node kind filter: default is doc only unless --code, --for, --inbound, or --outbound is set.
+        if node.kind == NodeKind::Code
+            && !opts.code
+            && opts.for_files.is_empty()
+            && opts.inbound.is_none()
+            && opts.outbound.is_none()
         {
             continue;
         }
-        if let Some(sc) = scope {
-            if !doc
-                .scope
-                .as_deref()
-                .is_some_and(|s| s.eq_ignore_ascii_case(sc))
-            {
+
+        // Ephemeral visibility filter.
+        if opts.ephemeral {
+            if !node.ephemeral {
                 continue;
             }
-        }
-        if let Some(tp) = doc_type {
-            if !doc
-                .doc_type
-                .as_deref()
-                .is_some_and(|t| t.eq_ignore_ascii_case(tp))
-            {
-                continue;
-            }
-        }
-        if !code_paths.is_empty() && !project.doc_matches_code(doc, code_paths)? {
+        } else if !opts.all && !explicit_ephemeral_path && node.ephemeral {
             continue;
         }
 
-        items.push(LsItem {
-            path: doc.path.clone(),
-            scope: doc.scope.clone(),
-            r#type: doc.doc_type.clone(),
-            status: doc.status.clone(),
-            tokens: doc.tokens,
-            summary: doc.summary.clone(),
+        if !path_filters.is_empty() && !matches_any_path(&node.path, &path_filters) {
+            continue;
+        }
+
+        if !for_norm.is_empty() {
+            let glob_match = if node.code_globs.is_empty() {
+                false
+            } else {
+                let gs = build_globset(&node.code_globs)?;
+                for_norm.iter().any(|f| gs.is_match(f))
+            };
+            let outbound_to_file = node.links.iter().any(|l| for_norm.contains(&l.target.path));
+            let inbound_from_file = for_norm.iter().any(|f| {
+                graph
+                    .nodes
+                    .get(f)
+                    .is_some_and(|src| src.links.iter().any(|l| l.target.path == node.path))
+            });
+            if !glob_match && !outbound_to_file && !inbound_from_file {
+                continue;
+            }
+        }
+
+        if let Some(ref target) = inbound_target
+            && !node
+                .links
+                .iter()
+                .any(|l| link_matches_target(&l.target, target))
+        {
+            continue;
+        }
+
+        if let Some(ref out_set) = outbound_set
+            && !out_set.contains(&node.path)
+        {
+            continue;
+        }
+
+        if !field_filters.is_empty() {
+            let ok = field_filters.iter().all(|(k, v)| {
+                node.meta.get(k).is_some_and(|mv| match mv {
+                    JsonValue::String(s) => s == v,
+                    JsonValue::Number(n) => n.to_string() == *v,
+                    JsonValue::Bool(b) => b.to_string() == *v,
+                    _ => false,
+                })
+            });
+            if !ok {
+                continue;
+            }
+        }
+
+        let mut links_json = Vec::with_capacity(node.links.len());
+        let mut any_stale = false;
+        for link in &node.links {
+            let stale = graph.is_link_stale(link).unwrap_or(false);
+            if stale {
+                any_stale = true;
+            }
+            links_json.push(LinkJson {
+                kind: link.kind.clone(),
+                target: link.target.display(),
+                local: link.local.clone(),
+                seen: link.seen.clone(),
+                stale,
+                line: link.line,
+            });
+        }
+
+        if opts.stale && !any_stale {
+            continue;
+        }
+
+        matched.push(NodeJson {
+            path: node.path,
+            kind: node.kind,
+            ephemeral: node.ephemeral,
+            tokens: node.tokens,
+            hash: node.hash,
+            summary: node.summary,
+            meta: node.meta,
+            code_globs: node.code_globs,
+            sections: node.sections,
+            links: links_json,
         });
     }
 
-    if json {
-        return Ok(ok_out(to_json(&LsJson {
+    if opts.json {
+        #[derive(Serialize)]
+        struct Resp<'a> {
+            schema: u32,
+            command: &'static str,
+            root: &'a Option<String>,
+            nodes: &'a [NodeJson],
+        }
+        let body = serde_json::to_string_pretty(&Resp {
             schema: JSON_SCHEMA,
             command: "ls",
-            files: items,
-        })?));
+            root: &graph.config.root,
+            nodes: &matched,
+        })
+        .map_err(|e| CliError::Io(e.to_string()))?;
+        return Ok(CommandOutput {
+            stdout: format!("{body}\n"),
+            exit_code: 0,
+        });
     }
 
     let mut out = String::new();
-    for item in items {
-        let mut tag = item.scope.unwrap_or_else(|| "?".into());
-        if let Some(ref t) = item.r#type {
-            tag.push('/');
-            tag.push_str(t);
+    for n in &matched {
+        let mut cols = vec![n.path.clone(), format!("{}t", n.tokens)];
+        if let Some(JsonValue::String(scope)) = n.meta.get("scope") {
+            cols.push(scope.clone());
+        } else if n.kind == NodeKind::Code {
+            cols.push("code".to_string());
         }
-        if let Some(ref st) = item.status {
-            tag.push('(');
-            tag.push_str(st);
-            tag.push(')');
+        if n.ephemeral {
+            cols.push("eph".to_string());
         }
-        let sum = item.summary.unwrap_or_default();
-        out.push_str(&format!(
-            "{}\t{}\t{}t\t{}\n",
-            item.path, tag, item.tokens, sum
-        ));
+        if let Some(sum) = &n.summary {
+            cols.push(sum.clone());
+        }
+        out.push_str(&cols.join("\t"));
+        out.push('\n');
+
+        if opts.sections {
+            for sec in &n.sections {
+                out.push_str(&format!(
+                    "  #{}\t{}t\t{}\t{}\n",
+                    sec.id, sec.tokens, sec.hash, sec.kind
+                ));
+            }
+        }
     }
-    Ok(ok_out(out))
+
+    Ok(CommandOutput {
+        stdout: out,
+        exit_code: 0,
+    })
 }
 
-// ---------------------------------------------------------------------------
-// read
-// ---------------------------------------------------------------------------
-
-#[derive(Serialize)]
-struct ReadItem {
+#[derive(Debug, Serialize)]
+struct ReadItemJson {
     target: String,
-    tokens: usize,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    content: Option<String>,
-}
-
-#[derive(Serialize)]
-struct ReadJson {
-    schema: u32,
-    command: &'static str,
-    mode: &'static str,
-    total_tokens: usize,
-    items: Vec<ReadItem>,
-}
-
-#[derive(Serialize)]
-struct MetaItem {
-    path: String,
-    frontmatter: serde_json::Value,
-}
-
-#[derive(Serialize)]
-struct MetaJson {
-    schema: u32,
-    command: &'static str,
-    mode: &'static str,
-    items: Vec<MetaItem>,
-}
-
-pub fn cmd_read(
-    project: &mut Project,
-    raw_targets: &[String],
     depth: usize,
-    paths_only: bool,
-    meta_only: bool,
-    json: bool,
-) -> Result<CommandOutput, CliError> {
-    if raw_targets.is_empty() {
+    tokens: usize,
+    hash: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    text: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    meta: Option<Map<String, JsonValue>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    links: Option<Vec<LinkJson>>,
+}
+
+#[derive(Debug, Serialize)]
+struct TruncatedItemJson {
+    target: String,
+    depth: usize,
+    tokens: usize,
+}
+
+pub fn cmd_read(graph: &mut Graph, opts: &ReadOptions) -> Result<CommandOutput, CliError> {
+    if opts.targets.is_empty() {
         return Err(CliError::Usage("read requires at least one target".into()));
     }
 
-    let targets: Vec<Target> = raw_targets
+    let initial: Vec<Target> = opts
+        .targets
         .iter()
-        .map(|raw| {
-            Target::parse(raw).ok_or_else(|| CliError::Usage(format!("invalid target `{raw}`")))
-        })
+        .map(|raw| Target::parse(raw))
         .collect::<Result<_, _>>()?;
 
-    if meta_only {
-        let mut meta_items = Vec::new();
-        let mut text_out = String::new();
-        for t in &targets {
-            let doc = project
-                .get_or_load_doc(&t.path)
-                .ok_or_else(|| CliError::MissingTarget(format!("target not found: {}", t.path)))?
-                .clone();
-            if json {
-                let yaml_val: serde_yaml::Value = if doc.has_frontmatter {
-                    serde_yaml::from_str(&doc.frontmatter_raw).unwrap_or(serde_yaml::Value::Null)
-                } else {
-                    serde_yaml::Value::Null
-                };
-                let json_val = serde_json::to_value(yaml_val).unwrap_or(serde_json::Value::Null);
-                meta_items.push(MetaItem {
-                    path: doc.path,
-                    frontmatter: json_val,
-                });
-            } else {
-                if targets.len() > 1 {
-                    text_out.push_str(&format!("=== {} ===\n", doc.path));
-                }
-                if !doc.frontmatter_raw.is_empty() {
-                    text_out.push_str(&doc.frontmatter_raw);
-                    if !doc.frontmatter_raw.ends_with('\n') {
-                        text_out.push('\n');
-                    }
-                }
-            }
-        }
-        if json {
-            return Ok(ok_out(to_json(&MetaJson {
-                schema: JSON_SCHEMA,
-                command: "read",
-                mode: "meta",
-                items: meta_items,
-            })?));
-        }
-        return Ok(ok_out(text_out));
-    }
-
-    // BFS up to `depth` hops across `depends` and `context`, deduplicating and breaking cycles.
-    let mut visited: HashSet<Target> = HashSet::new();
-    let mut loaded_whole_files: HashSet<String> = HashSet::new();
     let mut queue: VecDeque<(Target, usize)> = VecDeque::new();
-    let mut resolved: Vec<(Target, String, usize)> = Vec::new();
-
-    for t in targets {
+    let mut visited: HashSet<Target> = HashSet::new();
+    for t in initial {
         if visited.insert(t.clone()) {
             queue.push_back((t, 0));
         }
     }
 
-    while let Some((target, hop)) = queue.pop_front() {
-        // Skip section if its whole file is already bundled.
-        if target.section.is_some() && loaded_whole_files.contains(&target.path) {
-            continue;
-        }
-        let text = project.resolve_target_text(&target).ok_or_else(|| {
+    let mut items: Vec<ReadItemJson> = Vec::new();
+    let mut truncated: Vec<TruncatedItemJson> = Vec::new();
+    let mut total_tokens = 0usize;
+
+    while let Some((target, d)) = queue.pop_front() {
+        let resolved = graph.resolve_target(&target).ok_or_else(|| {
             CliError::MissingTarget(format!("target not found: {}", target.display()))
         })?;
-        let tokens = hash::token_size(&text);
-        if target.section.is_none() {
-            loaded_whole_files.insert(target.path.clone());
-        }
-        resolved.push((target.clone(), text, tokens));
 
-        if hop < depth {
-            if let Some(doc) = project.get_or_load_doc(&target.path).cloned() {
-                for dep in &doc.depends {
-                    let next = dep.target();
-                    if visited.insert(next.clone()) {
-                        queue.push_back((next, hop + 1));
-                    }
+        // Respect `--max-tokens` for expanded hops (`d > 0`); depth-0 targets are always included.
+        if d > 0
+            && let Some(limit) = opts.max_tokens
+            && total_tokens + resolved.tokens > limit
+        {
+            truncated.push(TruncatedItemJson {
+                target: target.display(),
+                depth: d,
+                tokens: resolved.tokens,
+            });
+            continue;
+        }
+
+        total_tokens += resolved.tokens;
+
+        let node_opt = graph.get_or_load_node(&target.path).cloned();
+
+        // Queue outgoing `bundle = true` links if `d < opts.depth`.
+        if d < opts.depth
+            && let Some(ref node) = node_opt
+        {
+            for link in &node.links {
+                if !link.bundle {
+                    continue;
                 }
-                for (raw_ctx, _) in &doc.context {
-                    if let Some(next) = Target::parse(raw_ctx) {
-                        if visited.insert(next.clone()) {
-                            queue.push_back((next, hop + 1));
-                        }
-                    }
+                // When reading a specific section, follow file-level links and links attached to that section.
+                if let Some(ref cur_sec) = target.section
+                    && let Some(ref local) = link.local
+                    && local != cur_sec
+                {
+                    continue;
+                }
+                if graph.resolve_target(&link.target).is_some()
+                    && visited.insert(link.target.clone())
+                {
+                    queue.push_back((link.target.clone(), d + 1));
                 }
             }
         }
+
+        let (text, meta, links) = if opts.paths_only {
+            (None, None, None)
+        } else if opts.meta_only {
+            let meta_map = node_opt
+                .as_ref()
+                .map(|n| n.meta.clone())
+                .unwrap_or_default();
+            let mut link_list = Vec::new();
+            if let Some(ref node) = node_opt {
+                for l in &node.links {
+                    let stale = graph.is_link_stale(l).unwrap_or(false);
+                    link_list.push(LinkJson {
+                        kind: l.kind.clone(),
+                        target: l.target.display(),
+                        local: l.local.clone(),
+                        seen: l.seen.clone(),
+                        stale,
+                        line: l.line,
+                    });
+                }
+            }
+            (None, Some(meta_map), Some(link_list))
+        } else {
+            (Some(resolved.text), None, None)
+        };
+
+        items.push(ReadItemJson {
+            target: target.display(),
+            depth: d,
+            tokens: resolved.tokens,
+            hash: resolved.hash,
+            text,
+            meta,
+            links,
+        });
     }
 
-    let total_tokens: usize = resolved.iter().map(|(_, _, t)| *t).sum();
-
-    if json {
-        let mode = if paths_only { "paths" } else { "content" };
-        let items = resolved
-            .into_iter()
-            .map(|(t, content, tokens)| ReadItem {
-                target: t.display(),
-                tokens,
-                content: if paths_only { None } else { Some(content) },
-            })
-            .collect();
-        return Ok(ok_out(to_json(&ReadJson {
+    if opts.json {
+        #[derive(Serialize)]
+        struct Resp<'a> {
+            schema: u32,
+            command: &'static str,
+            total_tokens: usize,
+            items: &'a [ReadItemJson],
+            truncated: &'a [TruncatedItemJson],
+        }
+        let body = serde_json::to_string_pretty(&Resp {
             schema: JSON_SCHEMA,
             command: "read",
-            mode,
             total_tokens,
-            items,
-        })?));
+            items: &items,
+            truncated: &truncated,
+        })
+        .map_err(|e| CliError::Io(e.to_string()))?;
+        return Ok(CommandOutput {
+            stdout: format!("{body}\n"),
+            exit_code: 0,
+        });
     }
 
     let mut out = String::new();
-    if paths_only {
-        for (t, _, tokens) in &resolved {
-            out.push_str(&format!("{}\t{}t\n", t.display(), tokens));
+    if opts.paths_only {
+        for item in &items {
+            out.push_str(&format!(
+                "{}\t{}t\td={}\t{}\n",
+                item.target, item.tokens, item.depth, item.hash
+            ));
         }
         out.push_str(&format!("total\t{total_tokens}t\n"));
-        return Ok(ok_out(out));
-    }
-
-    let multi = resolved.len() > 1;
-    for (idx, (t, content, tokens)) in resolved.into_iter().enumerate() {
-        if multi {
+        for tr in &truncated {
+            out.push_str(&format!(
+                "truncated\t{}\t{}t\td={}\n",
+                tr.target, tr.tokens, tr.depth
+            ));
+        }
+    } else if opts.meta_only {
+        for (idx, item) in items.iter().enumerate() {
             if idx > 0 {
                 out.push('\n');
             }
-            out.push_str(&format!("=== {} ({}t) ===\n", t.display(), tokens));
+            out.push_str(&format!(
+                "=== {} ({}t, hash={}) ===\n",
+                item.target, item.tokens, item.hash
+            ));
+            if let Some(meta) = &item.meta
+                && !meta.is_empty()
+            {
+                let json =
+                    serde_json::to_string_pretty(meta).map_err(|e| CliError::Io(e.to_string()))?;
+                out.push_str(&json);
+                out.push('\n');
+            }
+            if let Some(links) = &item.links {
+                for l in links {
+                    let seen = l.seen.as_deref().unwrap_or("-");
+                    let stale = if l.stale { " [stale]" } else { "" };
+                    out.push_str(&format!(
+                        "  {} -> {} @{}{}\n",
+                        l.kind, l.target, seen, stale
+                    ));
+                }
+            }
         }
-        out.push_str(&content);
-        if !content.ends_with('\n') {
-            out.push('\n');
+    } else {
+        for (idx, item) in items.iter().enumerate() {
+            if idx > 0 {
+                out.push('\n');
+            }
+            if items.len() > 1 || !truncated.is_empty() {
+                out.push_str(&format!("=== {} ({}t) ===\n", item.target, item.tokens));
+            }
+            if let Some(text) = &item.text {
+                out.push_str(text);
+                if !text.ends_with('\n') {
+                    out.push('\n');
+                }
+            }
+        }
+        if !truncated.is_empty() {
+            out.push_str("\n--- truncated (exceeded --max-tokens) ---\n");
+            for tr in &truncated {
+                out.push_str(&format!("{} ({}t, d={})\n", tr.target, tr.tokens, tr.depth));
+            }
         }
     }
-    Ok(ok_out(out))
-}
 
-// ---------------------------------------------------------------------------
-// check
-// ---------------------------------------------------------------------------
-
-#[derive(Serialize)]
-struct CheckJson {
-    schema: u32,
-    command: &'static str,
-    findings: Vec<Finding>,
+    Ok(CommandOutput {
+        stdout: out,
+        exit_code: 0,
+    })
 }
 
 pub fn cmd_check(
-    project: &mut Project,
+    graph: &mut Graph,
     opts: &CheckOptions,
+    strict: bool,
     json: bool,
 ) -> Result<CommandOutput, CliError> {
-    let findings = check::run_checks(project, opts)?;
-    let has_error = findings.iter().any(|f| f.severity == Severity::Error);
-    let has_warning = findings.iter().any(|f| f.severity == Severity::Warning);
-    let exit_code = if has_error || (opts.strict && has_warning) {
+    let findings = check::run_check(graph, opts);
+    let has_errors = findings.iter().any(|f| f.severity == Severity::Error);
+    let has_warnings = findings.iter().any(|f| f.severity == Severity::Warning);
+    let exit_code = if has_errors || (strict && has_warnings) {
         1
     } else {
         0
     };
 
     if json {
+        #[derive(Serialize)]
+        struct Resp<'a> {
+            schema: u32,
+            command: &'static str,
+            findings: &'a [check::Finding],
+        }
+        let body = serde_json::to_string_pretty(&Resp {
+            schema: JSON_SCHEMA,
+            command: "check",
+            findings: &findings,
+        })
+        .map_err(|e| CliError::Io(e.to_string()))?;
         return Ok(CommandOutput {
-            stdout: to_json(&CheckJson {
-                schema: JSON_SCHEMA,
-                command: "check",
-                findings,
-            })?,
+            stdout: format!("{body}\n"),
             exit_code,
         });
     }
 
     let mut out = String::new();
     for f in &findings {
-        let sev = match f.severity {
-            Severity::Error => "error",
-            Severity::Warning => "warning",
-        };
         let loc = match f.line {
             Some(l) => format!("{}:{l}", f.file),
             None => f.file.clone(),
         };
-        let local_note = match &f.local {
-            Some(l) => format!(" [local:#{l}]"),
-            None => String::new(),
-        };
+        let target_col = f.target.as_deref().unwrap_or("-");
         out.push_str(&format!(
-            "{sev}\t{loc}\t{}\t{}{local_note}\n",
-            f.rule, f.message
+            "{}\t{}\t{}\t{}\t{}\n",
+            f.severity.as_str(),
+            f.rule,
+            loc,
+            target_col,
+            f.message
         ));
+        if let Some(diff) = &f.diff {
+            for dline in diff.lines() {
+                out.push_str("  ");
+                out.push_str(dline);
+                out.push('\n');
+            }
+        }
     }
+
     Ok(CommandOutput {
         stdout: out,
         exit_code,
     })
 }
 
-// ---------------------------------------------------------------------------
-// stale
-// ---------------------------------------------------------------------------
-
-#[derive(Serialize)]
-struct StaleEntry {
-    file: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    line: Option<usize>,
-    target: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    local: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    seen: Option<String>,
-    current: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    diff_rev: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    diff: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    diff_unavailable: Option<String>,
-}
-
-#[derive(Serialize)]
-struct StaleJson {
-    schema: u32,
-    command: &'static str,
-    stale: Vec<StaleEntry>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    code_drift: Option<Vec<CodeDrift>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    code_drift_unavailable: Option<String>,
-}
-
-pub fn cmd_stale(
-    project: &mut Project,
-    paths: &[String],
-    with_diff: bool,
-    with_code: bool,
-    json: bool,
-) -> Result<CommandOutput, CliError> {
-    let selected: Vec<String> = if paths.is_empty() {
-        project.docs.keys().cloned().collect()
-    } else {
-        let mut out = Vec::new();
-        for p in paths {
-            let norm = normalize_spec_path(p);
-            if !project.docs.contains_key(&norm) {
-                return Err(CliError::MissingTarget(format!("file not found: {norm}")));
-            }
-            out.push(norm);
-        }
-        out
-    };
-
-    let mut stale_list = Vec::new();
-    let mut code_drift_list = Vec::new();
-    let mut code_drift_unavail: Option<String> = None;
-
-    for path in selected {
-        let doc = project.docs.get(&path).unwrap().clone();
-        for dep in &doc.depends {
-            let target = dep.target();
-            let Some(current_text) = project.resolve_target_text(&target) else {
-                continue;
-            };
-            let current_hash = hash::content_hash(&current_text);
-            if dep.seen.as_deref() == Some(current_hash.as_str()) {
-                continue;
-            }
-            let (diff_rev, diff, diff_unavailable) = if with_diff {
-                match vcs::diff_since_seen(
-                    &project.config.project_root,
-                    &target,
-                    dep.seen.as_deref(),
-                    &current_text,
-                ) {
-                    DiffOutcome::Diff { rev, unified } => (Some(rev), Some(unified), None),
-                    DiffOutcome::Unavailable(reason) => (None, None, Some(reason)),
-                }
-            } else {
-                (None, None, None)
-            };
-
-            stale_list.push(StaleEntry {
-                file: doc.path.clone(),
-                line: dep.line,
-                target: target.display(),
-                local: dep.local.clone(),
-                seen: dep.seen.clone(),
-                current: current_hash,
-                diff_rev,
-                diff,
-                diff_unavailable,
-            });
-        }
-
-        if with_code && !doc.code.is_empty() {
-            match vcs::code_drift_for_spec(&project.config.project_root, &doc.path, &doc.code) {
-                Ok(entries) => code_drift_list.extend(entries),
-                Err(reason) => {
-                    if code_drift_unavail.is_none() {
-                        code_drift_unavail = Some(reason);
-                    }
-                }
-            }
-        }
-    }
-
-    if json {
-        return Ok(ok_out(to_json(&StaleJson {
-            schema: JSON_SCHEMA,
-            command: "stale",
-            stale: stale_list,
-            code_drift: if with_code {
-                Some(code_drift_list)
-            } else {
-                None
-            },
-            code_drift_unavailable: code_drift_unavail,
-        })?));
-    }
-
-    let mut out = String::new();
-    for item in &stale_list {
-        let seen_s = item.seen.as_deref().unwrap_or("missing");
-        let local_s = match &item.local {
-            Some(l) => format!("\tlocal:#{l}"),
-            None => String::new(),
-        };
-        out.push_str(&format!(
-            "{}\t{}\t{}->{}{local_s}\n",
-            item.file, item.target, seen_s, item.current
-        ));
-        if let Some(ref d) = item.diff {
-            out.push_str(d);
-            if !d.ends_with('\n') {
-                out.push('\n');
-            }
-        } else if let Some(ref reason) = item.diff_unavailable {
-            out.push_str(&format!("  (diff unavailable: {reason})\n"));
-        }
-    }
-    for d in &code_drift_list {
-        out.push_str(&format!(
-            "code-drift\t{}\t{}\t{}\n",
-            d.file, d.code_file, d.reason
-        ));
-    }
-    if let Some(ref reason) = code_drift_unavail {
-        out.push_str(&format!("code-drift\tunavailable\t{reason}\n"));
-    }
-    Ok(ok_out(out))
-}
-
-// ---------------------------------------------------------------------------
-// deviations
-// ---------------------------------------------------------------------------
-
-#[derive(Serialize)]
-struct DeviationItem {
-    register: String,
-    line: usize,
-    #[serde(rename = "ref")]
-    reference: String,
-    spec_says: String,
-    reality: String,
-    rationale: String,
-    disposition: String,
-}
-
-#[derive(Serialize)]
-struct DeviationsJson {
-    schema: u32,
-    command: &'static str,
-    deviations: Vec<DeviationItem>,
-}
-
-pub fn cmd_deviations(
-    project: &Project,
-    raw_targets: &[String],
-    include_all: bool,
-    json: bool,
-) -> Result<CommandOutput, CliError> {
-    let filters: Vec<Target> = raw_targets
-        .iter()
-        .map(|raw| {
-            Target::parse(raw).ok_or_else(|| CliError::Usage(format!("invalid target `{raw}`")))
-        })
-        .collect::<Result<_, _>>()?;
-
-    let mut items = Vec::new();
-    for doc in project.docs.values() {
-        if !doc
-            .doc_type
-            .as_deref()
-            .is_some_and(|t| t.eq_ignore_ascii_case("DEVIATION"))
-        {
-            continue;
-        }
-        for row in &doc.deviations {
-            let disp = row
-                .disposition
-                .clone()
-                .unwrap_or_else(|| "accepted".to_string());
-            if !include_all && disp != "accepted" {
-                continue;
-            }
-            if !filters.is_empty() {
-                let Some(ref_t) = Target::parse(&row.reference) else {
-                    continue;
-                };
-                let matches = filters.iter().any(|f| {
-                    if f.path != ref_t.path {
-                        return false;
-                    }
-                    match &f.section {
-                        None => true,
-                        Some(sec) => ref_t.section.as_deref() == Some(sec.as_str()),
-                    }
-                });
-                if !matches {
-                    continue;
-                }
-            }
-            items.push(DeviationItem {
-                register: doc.path.clone(),
-                line: row.line,
-                reference: row.reference.clone(),
-                spec_says: row.spec_says.clone(),
-                reality: row.reality.clone(),
-                rationale: row.rationale.clone(),
-                disposition: disp,
-            });
-        }
-    }
-
-    if json {
-        return Ok(ok_out(to_json(&DeviationsJson {
-            schema: JSON_SCHEMA,
-            command: "deviations",
-            deviations: items,
-        })?));
-    }
-
-    let mut out = String::new();
-    for item in &items {
-        out.push_str(&format!(
-            "{}\t{}\t{}\t{} (vs {}) — {}\n",
-            item.register,
-            item.reference,
-            item.disposition,
-            item.reality,
-            item.spec_says,
-            item.rationale
-        ));
-    }
-    Ok(ok_out(out))
-}
-
-// ---------------------------------------------------------------------------
-// review
-// ---------------------------------------------------------------------------
-
-#[derive(Serialize)]
-struct ReviewJson {
-    schema: u32,
-    command: &'static str,
-    updated: Vec<ReviewChange>,
-}
-
 pub fn cmd_review(
-    project: &mut Project,
-    files: &[String],
-    only: &[String],
+    graph: &mut Graph,
+    paths: &[String],
     all: bool,
+    only: &[String],
     json: bool,
 ) -> Result<CommandOutput, CliError> {
-    if !all && files.is_empty() {
+    if !all && paths.is_empty() {
         return Err(CliError::Usage(
             "review requires explicit file paths or --all".into(),
         ));
     }
-    if all && !files.is_empty() {
-        return Err(CliError::Usage(
-            "review accepts either file paths or --all, not both".into(),
-        ));
-    }
 
     let target_files: Vec<String> = if all {
-        project.docs.keys().cloned().collect()
+        graph.nodes.keys().cloned().collect()
     } else {
-        files.to_vec()
+        paths.to_vec()
     };
 
     let only_targets: Vec<Target> = only
         .iter()
-        .map(|raw| {
-            Target::parse(raw)
-                .ok_or_else(|| CliError::Usage(format!("invalid --only target `{raw}`")))
-        })
+        .map(|s| Target::parse(s))
         .collect::<Result<_, _>>()?;
 
-    let changes = review::run_review(project, &target_files, &only_targets)?;
+    let updated = review::run_review(graph, &target_files, &only_targets)?;
 
     if json {
-        return Ok(ok_out(to_json(&ReviewJson {
+        #[derive(Serialize)]
+        struct Resp<'a> {
+            schema: u32,
+            command: &'static str,
+            updated: &'a [review::ReviewChange],
+        }
+        let body = serde_json::to_string_pretty(&Resp {
             schema: JSON_SCHEMA,
             command: "review",
-            updated: changes,
-        })?));
+            updated: &updated,
+        })
+        .map_err(|e| CliError::Io(e.to_string()))?;
+        return Ok(CommandOutput {
+            stdout: format!("{body}\n"),
+            exit_code: 0,
+        });
     }
 
     let mut out = String::new();
-    for ch in &changes {
-        let old = ch.old_seen.as_deref().unwrap_or("missing");
+    for u in &updated {
+        let old = u.old_seen.as_deref().unwrap_or("(none)");
         out.push_str(&format!(
-            "{}\t{}\t{}->{}\n",
-            ch.file, ch.target, old, ch.new_seen
+            "{}:{}\t{}\t{} -> {}\n",
+            u.file, u.line, u.target, old, u.new_seen
         ));
     }
-    Ok(ok_out(out))
-}
 
-// ---------------------------------------------------------------------------
-// dependents
-// ---------------------------------------------------------------------------
-
-#[derive(Serialize)]
-struct DependentsJson {
-    schema: u32,
-    command: &'static str,
-    target: String,
-    dependents: Vec<String>,
-}
-
-pub fn cmd_dependents(
-    project: &mut Project,
-    raw_target: &str,
-    json: bool,
-) -> Result<CommandOutput, CliError> {
-    let target = Target::parse(raw_target)
-        .ok_or_else(|| CliError::Usage(format!("invalid target `{raw_target}`")))?;
-
-    if project.resolve_target_text(&target).is_none() {
-        return Err(CliError::MissingTarget(format!(
-            "target not found: {}",
-            target.display()
-        )));
-    }
-
-    let deps = project.dependents_of(&target);
-
-    if json {
-        return Ok(ok_out(to_json(&DependentsJson {
-            schema: JSON_SCHEMA,
-            command: "dependents",
-            target: target.display(),
-            dependents: deps,
-        })?));
-    }
-
-    let mut out = String::new();
-    for d in deps {
-        out.push_str(&d);
-        out.push('\n');
-    }
-    Ok(ok_out(out))
-}
-
-// ---------------------------------------------------------------------------
-// assertions
-// ---------------------------------------------------------------------------
-
-#[derive(Serialize)]
-struct AssertionItem {
-    file: String,
-    id: String,
-    severity: String,
-    line: usize,
-    text: String,
-    covered: bool,
-    tests: Vec<TestLink>,
-}
-
-#[derive(Serialize)]
-struct AssertionsJson {
-    schema: u32,
-    command: &'static str,
-    assertions: Vec<AssertionItem>,
-}
-
-pub fn cmd_assertions(
-    project: &Project,
-    paths: &[String],
-    uncovered_only: bool,
-    json: bool,
-) -> Result<CommandOutput, CliError> {
-    let selected: Vec<String> = if paths.is_empty() {
-        project.docs.keys().cloned().collect()
-    } else {
-        let mut out = Vec::new();
-        for p in paths {
-            let norm = normalize_spec_path(p);
-            if !project.docs.contains_key(&norm) {
-                return Err(CliError::MissingTarget(format!("file not found: {norm}")));
-            }
-            out.push(norm);
-        }
-        out
-    };
-
-    let cov = CoverageIndex::scan(project)?;
-    let mut items = Vec::new();
-    for path in selected {
-        let doc = project.docs.get(&path).unwrap();
-        for a in &doc.assertions {
-            let tests = cov.links_for(&doc.path, &a.id).to_vec();
-            let covered = !tests.is_empty();
-            if uncovered_only && covered {
-                continue;
-            }
-            items.push(AssertionItem {
-                file: doc.path.clone(),
-                id: a.id.clone(),
-                severity: a.severity.clone(),
-                line: a.line,
-                text: a.text.clone(),
-                covered,
-                tests,
-            });
-        }
-    }
-
-    if json {
-        return Ok(ok_out(to_json(&AssertionsJson {
-            schema: JSON_SCHEMA,
-            command: "assertions",
-            assertions: items,
-        })?));
-    }
-
-    let mut out = String::new();
-    for a in &items {
-        let cov_tag = if a.covered {
-            format!("covered({})", a.tests.len())
-        } else {
-            "uncovered".to_string()
-        };
-        out.push_str(&format!(
-            "{}#{}\t{}\t{}\t{}\n",
-            a.file, a.id, a.severity, cov_tag, a.text
-        ));
-    }
-    Ok(ok_out(out))
-}
-
-// ---------------------------------------------------------------------------
-// hash
-// ---------------------------------------------------------------------------
-
-#[derive(Serialize)]
-struct HashJson {
-    schema: u32,
-    command: &'static str,
-    target: String,
-    hash: String,
-}
-
-pub fn cmd_hash(
-    project: &mut Project,
-    raw_target: &str,
-    json: bool,
-) -> Result<CommandOutput, CliError> {
-    let target = Target::parse(raw_target)
-        .ok_or_else(|| CliError::Usage(format!("invalid target `{raw_target}`")))?;
-
-    let h = project.target_hash(&target).ok_or_else(|| {
-        CliError::MissingTarget(format!(
-            "target not found or ambiguous: {}",
-            target.display()
-        ))
-    })?;
-
-    if json {
-        return Ok(ok_out(to_json(&HashJson {
-            schema: JSON_SCHEMA,
-            command: "hash",
-            target: target.display(),
-            hash: h,
-        })?));
-    }
-
-    Ok(ok_out(format!("{h}\n")))
+    Ok(CommandOutput {
+        stdout: out,
+        exit_code: 0,
+    })
 }
