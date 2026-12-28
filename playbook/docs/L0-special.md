@@ -5,7 +5,7 @@ summary: "SPECial v0.3 agent card: orienting with special ls and read, linking d
 
 # SPECial: agent card (v0.3)
 
-A project with `special.conf.toml` links its docs and code with [SPECial](https://theoryzhenkov.github.io/SPECial/L0-special/). This card covers everyday work; [`L1-special-reference.md`](L1-special-reference.md) has the syntax, configuration, and check rules.
+A project with `special.conf.toml` links its docs and code with [SPECial](https://github.com/theoryzhenkov/SPECial/blob/main/docs/L0-special.md). This card covers everyday work; [`L1-special-reference.md`](L1-special-reference.md) has the syntax, configuration, and check rules.
 
 **Orient.** List summaries before reading bodies: `special ls`, or `special ls --for <file>` to find the docs about a source file. Then read only what you need: `special read docs/auth/L1-auth#tokens` prints one section, and `--depth 1 --max-tokens 4000` adds the targets it links to within a budget. `--paths` shows the token cost first.
 

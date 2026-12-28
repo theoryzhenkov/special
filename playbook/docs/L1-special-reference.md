@@ -5,7 +5,7 @@ summary: "SPECial v0.3 reference: task recipes, the ls/read/check/review command
 
 # SPECial: agent reference (v0.3)
 
-Details behind the [agent card](L0-special.md). The complete specification is on the docs site: [graph model](https://theoryzhenkov.github.io/SPECial/L1-graph/), [profiles and configuration](https://theoryzhenkov.github.io/SPECial/L1-profiles/), [CLI](https://theoryzhenkov.github.io/SPECial/L1-cli/), [hashing](https://theoryzhenkov.github.io/SPECial/L2-hashing/).
+Details behind the [agent card](L0-special.md). The complete specification is on GitHub: [graph model](https://github.com/theoryzhenkov/SPECial/blob/main/docs/L1-graph.md), [profiles and configuration](https://github.com/theoryzhenkov/SPECial/blob/main/docs/L1-profiles.md), [CLI](https://github.com/theoryzhenkov/SPECial/blob/main/docs/L1-cli.md), [hashing](https://github.com/theoryzhenkov/SPECial/blob/main/docs/L2-hashing.md).
 
 ## 1. Task recipes {#recipes}
 
@@ -101,7 +101,7 @@ An inline link inside a region belongs to that region; outside one, it belongs t
 
 A hash is the first 12 hex digits of a SHA-256 over the text, after line endings, trailing whitespace, and runs of blank lines are normalized. For Markdown files it covers the body without frontmatter, for sections the heading and its content, and for regions the lines between the markers. Hashes on inline links are removed first, so `review` never changes a hash and one review never triggers another.
 
-`special read <target> --paths` prints a target's current hash. Without the CLI, use the [reference implementation](https://theoryzhenkov.github.io/SPECial/L2-hashing/#reference) in Python.
+`special read <target> --paths` prints a target's current hash. Without the CLI, use the [reference implementation](https://github.com/theoryzhenkov/SPECial/blob/main/docs/L2-hashing.md#reference) in Python.
 
 ## 6. Configuration and profiles {#profiles}
 
