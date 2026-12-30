@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0 — unreleased
+## 0.3.0 — 2026-12-30
 
 SPECial is now a link graph over Markdown and code. Documentation conventions moved out of the core into optional profiles, and assertions, deviation registers, and typed documents are gone. 0.2 projects need the migration below.
 
