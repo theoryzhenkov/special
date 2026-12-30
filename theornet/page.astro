@@ -81,6 +81,7 @@ const total = sections.reduce((sum, { tokens }) => sum + tokens, 0);
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://theor.net/projects/special" />
     <meta property="og:site_name" content="theor.net" />
+    <meta name="twitter:card" content="summary" />
     <script is:inline set:html={getThemeBootScript()}></script>
     <script>
       import { initializeTheme } from '@/scripts/theme';
@@ -174,9 +175,13 @@ const total = sections.reduce((sum, { tokens }) => sum + tokens, 0);
       for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy]')) {
         const label = button.textContent;
         button.addEventListener('click', async () => {
-          await navigator.clipboard.writeText(button.dataset.copy!);
-          button.textContent = 'copied';
-          setTimeout(() => (button.textContent = label), 1400);
+          try {
+            await navigator.clipboard.writeText(button.dataset.copy!);
+            button.textContent = 'copied';
+            setTimeout(() => (button.textContent = label), 1400);
+          } catch {
+            // Clipboard unavailable in insecure contexts.
+          }
         });
       }
     </script>
