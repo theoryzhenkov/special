@@ -16,7 +16,7 @@ jobs:
         working-directory: cli
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: theoryzhenkov/repo.nix_project/.github/actions/rust@main
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
