@@ -13,6 +13,7 @@ import HomeRail from '@components/home/HomeRail.astro';
 import Search from '@components/Search.astro';
 import specialCopy from './copy.json';
 import { readCopy } from '@/lib/copy';
+import preview from './preview.png';
 import { contentHash, tokenCount } from './hash';
 import { getThemeBootScript } from '@/scripts/theme';
 
@@ -81,7 +82,11 @@ const total = sections.reduce((sum, { tokens }) => sum + tokens, 0);
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://theor.net/projects/special" />
     <meta property="og:site_name" content="theor.net" />
-    <meta name="twitter:card" content="summary" />
+    <meta property="og:image" content={new URL(preview.src, Astro.site)} />
+    <meta property="og:image:width" content={preview.width} />
+    <meta property="og:image:height" content={preview.height} />
+    <meta property="og:image:alt" content="Special treatment for your docs. The doc now says tokens expire after 12 hours, the code still says 24, and special check reports a stale link." />
+    <meta name="twitter:card" content="summary_large_image" />
     <script is:inline set:html={getThemeBootScript()}></script>
     <script>
       import { initializeTheme } from '@/scripts/theme';
