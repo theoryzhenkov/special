@@ -7,6 +7,14 @@ depends:
   - docs/L1-graph#staleness@93a5a2668a30
   - docs/L1-profiles#config@0186a4cddd13
   - docs/L1-profiles#profile-schema@fcb8d816e85f
+code:
+  - cli/src/main.rs
+  - cli/src/lib.rs
+  - cli/src/commands.rs
+  - cli/src/check.rs
+  - cli/src/review.rs
+  - cli/src/vcs.rs
+  - cli/src/error.rs
 ---
 
 # SPECial CLI

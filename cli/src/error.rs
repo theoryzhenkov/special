@@ -1,5 +1,6 @@
 use std::fmt;
 
+// @special: docs/L1-cli#invocation@f1aad1ca989e
 /// Exit codes per `docs/L1-cli#invocation`:
 /// - 0: success
 /// - 1: check found errors (or warnings under `--strict`), or a named target is missing

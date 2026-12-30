@@ -42,6 +42,7 @@ struct PlannedWrite {
     changes: Vec<ReviewChange>,
 }
 
+// @special: docs/L1-cli#cmd-review@5696d01df13f
 /// Plan and atomically apply `review` edits across `file_paths`.
 /// Writes nothing if any link that would be updated points to a missing/ambiguous target.
 pub fn run_review(

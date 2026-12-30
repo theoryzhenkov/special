@@ -44,7 +44,9 @@
             fileset = pkgs.lib.fileset.unions [
               ./special.conf.toml
               ./docs
+              ./cli/src
               ./cli/tests
+              ./theornet/hash.ts
             ];
           };
         in

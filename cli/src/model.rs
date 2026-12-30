@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::path::PathBuf;
 
+// @special: docs/L1-graph#addresses@9bcbac1078ea
 /// A canonical address: `path` or `path#id`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Target {
@@ -99,6 +100,7 @@ pub struct Link {
 }
 
 impl Link {
+    // @special: docs/L1-graph#staleness@93a5a2668a30
     /// Whether the target has changed since the link was reviewed, given the target's hash.
     pub fn is_stale(&self, current: &str) -> bool {
         match &self.seen {

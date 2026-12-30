@@ -57,6 +57,7 @@ impl History {
         }
     }
 
+    // @special: docs/L1-cli#cmd-check@a099a3e80cee
     /// Diff between the version of `target` with hash `seen` and its current text.
     pub fn diff_since_seen(
         &mut self,

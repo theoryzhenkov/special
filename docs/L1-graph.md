@@ -5,6 +5,9 @@ depends:
   - docs/L0-special#boundary@e5780bd1e965
 see:
   - docs/L2-hashing#extraction
+code:
+  - cli/src/graph.rs
+  - cli/src/model.rs
 ---
 
 # Graph model

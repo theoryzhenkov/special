@@ -43,6 +43,8 @@ pub static INLINE_LINK_RE: LazyLock<Regex> = LazyLock::new(|| {
     .expect("valid inline link regex")
 });
 
+// @special:start seen-strip-regex
+// @special: docs/L2-hashing#seen-stripping@55df714c074b
 /// Strips `@seen` (`@` or `@<12-hex>`) from `@special:` directives without consuming trailing text.
 static INLINE_LINK_SEEN_STRIP_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
@@ -50,6 +52,7 @@ static INLINE_LINK_SEEN_STRIP_RE: LazyLock<Regex> = LazyLock::new(|| {
     )
     .expect("valid inline link seen strip regex")
 });
+// @special:end
 
 #[derive(Debug, Clone)]
 pub struct FrontmatterSplit {
@@ -235,6 +238,8 @@ pub fn strip_inline_seen(text: &str) -> Cow<'_, str> {
     Cow::Owned(out)
 }
 
+// @special:start normalize
+// @special: docs/L2-hashing#procedure@850fc2d470be
 /// Normalize text per `docs/L2-hashing#procedure`.
 pub fn normalize(text: &str) -> String {
     let stripped = strip_inline_seen(text);
@@ -270,12 +275,16 @@ pub fn content_hash(text: &str) -> String {
     }
     hex
 }
+// @special:end
 
+// @special: docs/L1-graph#token-size@f81f338e00eb
 /// Approximate token size: `ceil(utf8_bytes / 4)`.
 pub fn approx_tokens(text: &str) -> usize {
     text.len().div_ceil(4)
 }
 
+// @special: docs/L2-hashing#extraction@52696714ef09
+// @special: docs/L1-graph#regions@9c5998ffaf2d
 /// Scan a file body (or whole code file) for headings (Markdown only), `@special:start`/`end`
 /// regions, `@special:` inline links, duplicate IDs, and unclosed/mismatched region markers.
 pub fn scan_text(text: &str, is_markdown: bool, start_line: usize) -> ScanResult {

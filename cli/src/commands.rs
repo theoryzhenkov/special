@@ -8,6 +8,7 @@ use serde::Serialize;
 use serde_json::{Map, Value as JsonValue};
 use std::collections::{HashSet, VecDeque};
 
+// @special: docs/L1-cli#json@28d6fdb933eb
 pub const JSON_SCHEMA: u32 = 2;
 
 #[derive(Debug)]
@@ -65,6 +66,7 @@ struct NodeJson {
     links: Vec<LinkJson>,
 }
 
+// @special: docs/L1-cli#cmd-ls@6263f691074d
 pub fn cmd_ls(graph: &mut Graph, opts: &LsOptions) -> Result<CommandOutput, CliError> {
     let path_filters: Vec<String> = opts.paths.iter().map(|p| normalize_path(p)).collect();
     let explicit_ephemeral_path = path_filters
@@ -295,6 +297,7 @@ struct TruncatedItemJson {
     tokens: usize,
 }
 
+// @special: docs/L1-cli#cmd-read@106f6d8f129c
 pub fn cmd_read(graph: &mut Graph, opts: &ReadOptions) -> Result<CommandOutput, CliError> {
     if opts.targets.is_empty() {
         return Err(CliError::Usage("read requires at least one target".into()));
@@ -503,6 +506,7 @@ pub fn cmd_read(graph: &mut Graph, opts: &ReadOptions) -> Result<CommandOutput, 
     })
 }
 
+// @special: docs/L1-cli#cmd-check@a099a3e80cee
 pub fn cmd_check(
     graph: &mut Graph,
     opts: &CheckOptions,
@@ -567,6 +571,7 @@ pub fn cmd_check(
     })
 }
 
+// @special: docs/L1-cli#cmd-review@5696d01df13f
 pub fn cmd_review(
     graph: &mut Graph,
     paths: &[String],

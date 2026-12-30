@@ -52,6 +52,7 @@ fn threads() -> usize {
 }
 
 impl Graph {
+    // @special: docs/L1-graph#discovery@189d1488b084
     pub fn load(start_dir: &Path) -> Result<Self, CliError> {
         // Fails if the pool is already set up, which is fine.
         let _ = rayon::ThreadPoolBuilder::new()
@@ -507,6 +508,7 @@ fn build_code_node(root: &Path, disk_path: &Path, raw: &str, ephemeral_glob: &Gl
     }
 }
 
+// @special: docs/L1-graph#frontmatter-links@c4cfc1a5bf1d
 fn parse_frontmatter_links(
     link_kind: &str,
     default_seen: bool,

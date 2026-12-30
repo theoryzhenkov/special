@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 pub const CONFIG_FILENAME: &str = "special.conf.toml";
 pub const SUPPORTED_VERSION: &str = "0.3";
 
+// @special: docs/L1-profiles#profile-schema@fcb8d816e85f
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct FieldDef {
     #[serde(default)]
@@ -108,6 +109,7 @@ fn default_ephemeral() -> Vec<String> {
     vec!["**/eph/**".to_string(), "**/EPH-*".to_string()]
 }
 
+// @special: docs/L1-profiles#builtins@39004f1f6d19
 fn builtin_profile(name: &str) -> Option<ProfileFile> {
     match name {
         "none" => {
@@ -189,6 +191,7 @@ fn builtin_profile(name: &str) -> Option<ProfileFile> {
     }
 }
 
+// @special: docs/L1-profiles#config@0186a4cddd13
 /// Find the nearest ancestor containing `special.conf.toml`, or fall back to `start_dir`.
 pub fn discover_project(start_dir: &Path) -> Result<(PathBuf, Config), CliError> {
     let abs = fs::canonicalize(start_dir).unwrap_or_else(|_| start_dir.to_path_buf());
@@ -278,6 +281,7 @@ fn load_config_file(project_root: &Path, path: &Path) -> Result<Config, CliError
     })
 }
 
+// @special: docs/L1-graph#addresses@9bcbac1078ea
 /// Normalize a canonical node path: forward slashes, no leading `./`, strips `.md` suffix only.
 pub fn normalize_path(raw: &str) -> String {
     let mut s = raw.trim().replace('\\', "/");

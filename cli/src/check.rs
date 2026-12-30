@@ -6,6 +6,7 @@ use serde::Serialize;
 use serde_json::Value as JsonValue;
 use std::collections::HashSet;
 
+// @special: docs/L1-cli#cmd-check@a099a3e80cee
 pub const RULE_DANGLING_LINK: &str = "dangling-link";
 pub const RULE_STALE_LINK: &str = "stale-link";
 pub const RULE_DUPLICATE_ID: &str = "duplicate-id";

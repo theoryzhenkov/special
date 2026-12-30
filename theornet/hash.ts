@@ -1,4 +1,6 @@
 // The content hash of SPECial v0.3 (docs/L2-hashing), for text that is already extracted.
+// @special: docs/L2-hashing#procedure@850fc2d470be
+// @special: cli/src/hash.rs#seen-strip-regex@587aca38ff26
 
 const SEEN = /((?:\/\/+|#+|--|\/\*+|<!--|;|%)[ \t]*@special:[ \t]+[^\s@*]+?)@(?:[0-9a-f]{12})?(?=[ \t]|$|\*\/|-->)/g;
 
@@ -18,4 +20,5 @@ export async function contentHash(text: string): Promise<string> {
   return [...new Uint8Array(digest, 0, 6)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
+// @special: docs/L1-graph#token-size@f81f338e00eb
 export const tokenCount = (text: string) => Math.ceil(new TextEncoder().encode(text).length / 4);

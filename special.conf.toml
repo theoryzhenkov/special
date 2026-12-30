@@ -2,5 +2,5 @@ version = "0.3"
 profile = "standard"
 root = "docs/L0-special"
 paths = ["docs"]
-code_paths = ["cli/src"]
+code_paths = ["cli/src", "theornet/hash.ts"]
 ignore = ["site/**", "target/**"]

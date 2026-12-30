@@ -4,6 +4,12 @@ summary: "Content hashing procedure, Markdown and code extraction, @seen strippi
 depends:
   - docs/L1-graph#regions@9c5998ffaf2d
   - docs/L1-graph#staleness@93a5a2668a30
+see:
+  - cli/src/hash.rs#normalize
+  - cli/src/hash.rs#seen-strip-regex
+code:
+  - cli/src/hash.rs
+  - theornet/hash.ts
 ---
 
 # Content hashing

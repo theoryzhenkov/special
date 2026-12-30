@@ -6,6 +6,8 @@ depends:
   - docs/L1-graph#discovery@189d1488b084
   - docs/L1-graph#links@e828a7859b08
   - docs/L1-graph#ephemeral@e3d982670748
+code:
+  - cli/src/config.rs
 ---
 
 # Configuration and profiles
