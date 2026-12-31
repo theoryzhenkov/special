@@ -4,6 +4,8 @@ Details behind the [agent card](https://github.com/theoryzhenkov/SPECial/blob/ma
 
 ## 1. Task recipes {#recipes}
 
+**Build a new module.** Write its spec first: a doc in `docs/` with a `code` glob for the module and an `{#id}` on every contract. Write the code and tests with an `@special: …@` link above whatever carries out a contract, run `special review` on each file once it agrees with its targets, then `special check`. Link functions, types, and tests rather than the top of the file, so that a stale link points at the code to look at.
+
 **Change a source file.** `special ls --for src/auth/token.rs` lists docs whose `code` globs cover the file, plus anything linked to or from it. Read the relevant sections, make the change, and run `special check`. If the file has a region that others track, editing inside it makes their links stale.
 
 **Change a contract in a doc.** Find who relies on it with `special ls --inbound docs/auth/L1-auth#tokens`. Edit the section, run `special check`, and verify each stale link before running `special review` on the file that holds it.

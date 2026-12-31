@@ -1,11 +1,15 @@
 ---
 scope: L0
-summary: "SPECial v0.3 agent card: orienting with special ls and read, linking docs and code, verifying stale links, and handling divergence."
+summary: "SPECial v0.3 agent card: starting a project or module with its spec, linking code and tests to it, orienting with special ls and read, verifying stale links, and handling divergence."
 ---
 
 # SPECial: agent card (v0.3)
 
 A project with `special.conf.toml` links its docs and code with [SPECial](https://github.com/theoryzhenkov/SPECial/blob/main/docs/L0-special.md). This card covers everyday work; [`L1-special-reference.md`](L1-special-reference.md) has the syntax, configuration, and check rules.
+
+**Start with the spec.** Before you write a module, write down what it must do. Under `standard`, an L0 doc says why the project exists and what it leaves out, and an L1 doc holds each module's contracts. Give every rule the code has to follow its own `{#id}` heading, and list the module's files under `code`. Then write the code, put `@special: docs/auth/L1-auth#tokens@` above each function, type, or test that carries out a rule, compare the two, and run `special review` on the file. An `EPH-` plan is not a spec, because it gets deleted. If the code came first, write down what it is meant to do, not what it happens to do, and ask about the differences.
+
+**Coverage.** `special check` only looks at the docs and links that exist, so it passes in a project that has none. `special ls --code` lists the code files that carry links or regions; a module missing from it is not covered.
 
 **Orient.** List summaries before reading bodies: `special ls`, or `special ls --for <file>` to find the docs about a source file. Then read only what you need: `special read docs/auth/L1-auth#tokens` prints one section, and `--depth 1 --max-tokens 4000` adds the targets it links to within a budget. `--paths` shows the token cost first.
 

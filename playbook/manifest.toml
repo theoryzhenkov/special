@@ -2,11 +2,11 @@ schema = 1
 id = "special"
 description = "SPECial v0.3 link graph for docs and code: agent card and full reference"
 
-prompt_rule = "When a project has `special.conf.toml`, follow SPECial v0.3 (`{{AGENT_HOME}}/docs/special/L0-special.md`): flag code/spec divergence and ask whether to update code or spec, run `special check` after edits, and run `special review` on a file only after verifying it against its changed targets."
+prompt_rule = "When a project has `special.conf.toml`, or you create one, its specs follow SPECial (`{{AGENT_HOME}}/docs/special/L0-special.md`). Write a module's spec in `docs/` before its code, then link code and tests to it with `@special: path#id@`. Run `special check` after edits; it passes even with no specs. If code and spec diverge, ask which to change. Run `special review` only on what you verified."
 
 [[triggers]]
 doc = "L0-special"
-when = "Working in a repo with special.conf.toml, orienting in its docs, clearing stale links, or deciding how specs and code relate"
+when = "Starting a project or module, writing specs, working in a repo with special.conf.toml, orienting in its docs, clearing stale links, or deciding how specs and code relate"
 
 [[triggers]]
 doc = "L1-special-reference"
